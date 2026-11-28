@@ -319,6 +319,10 @@ class ExecutorEngine:
         # Threading
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
+        # Last moment the loop was deliberately idle (just started, disabled or
+        # paused). The health check counts staleness from here, so a loop resumed
+        # after a long pause is not "stale" before its first tick.
+        self.last_inactive_at: datetime | None = None
         self._lock = threading.Lock()
         # Held for the whole of a tick; see _tick.
         self._tick_lock = threading.Lock()
@@ -1201,6 +1205,7 @@ class ExecutorEngine:
             return
 
         self._stop_event.clear()
+        self.last_inactive_at = datetime.now(pytz.UTC)
         self._thread = threading.Thread(target=self._run_loop, daemon=True)
         self._thread.start()
         logger.info("Executor started (interval: %ds)", self.config.interval_seconds)
@@ -1330,6 +1335,7 @@ class ExecutorEngine:
                 if not self.config.enabled:
                     logger.debug("Executor disabled in config, sleeping")
                     self.status.last_skip_reason = "disabled_in_config"
+                    self.last_inactive_at = datetime.now(pytz.UTC)
                     await asyncio.sleep(10)  # Check every 10s
                     continue
 
@@ -1337,6 +1343,7 @@ class ExecutorEngine:
                 if self.is_paused:
                     logger.debug("Executor paused, sleeping")
                     self.status.last_skip_reason = "paused_by_user"
+                    self.last_inactive_at = datetime.now(pytz.UTC)
                     await asyncio.sleep(10)
                     continue
 
