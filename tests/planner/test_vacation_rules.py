@@ -5,6 +5,7 @@ from __future__ import annotations
 from planner.vacation_rules import (
     anti_legionella_heaters,
     excluded_from_vacation,
+    ha_vacation_from_input,
     partition_vacation_water_heaters,
     resolve_vacation_enabled,
     room_heaters_off,
@@ -64,3 +65,29 @@ class TestUnchangedHelpers:
     def test_wired_entity_is_authoritative(self):
         assert resolve_vacation_enabled(True, False, True) is False
         assert resolve_vacation_enabled(True, False, False) is True
+
+
+class TestHaVacationFromInput:
+    """Regression: the HA boolean arrives in input_data["context"] (forecasts.py),
+    but the planner read initial_state — so a wired boolean never reached it."""
+
+    def test_context_carries_the_boolean(self):
+        assert ha_vacation_from_input({"context": {"vacation_mode": True}}) is True
+
+    def test_initial_state_still_counts(self):
+        assert ha_vacation_from_input({"initial_state": {"vacation_mode": True}}) is True
+
+    def test_off_or_missing_is_false(self):
+        assert ha_vacation_from_input({"context": {"vacation_mode": False}}) is False
+        assert ha_vacation_from_input({}) is False
+        assert ha_vacation_from_input(None) is False
+
+    def test_the_real_producer_feeds_it(self):
+        """forecasts.py must keep writing the key where this reads it."""
+        import inspect
+
+        from backend.core import forecasts
+
+        src = inspect.getsource(forecasts)
+        assert '"vacation_mode": await ha_client.get_ha_bool(vacation_id)' in src
+        assert '"context": context' in src

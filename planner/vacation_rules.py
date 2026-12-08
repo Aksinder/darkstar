@@ -4,6 +4,7 @@ Pure functions, no I/O, shared by the planner and the executor so the two can
 never disagree about whether the house is away or which device follows it.
 
 - :func:`resolve_vacation_enabled` — is the house away (config flag vs HA boolean).
+- :func:`ha_vacation_from_input` — the HA boolean as the planner's input carries it.
 - :func:`partition_vacation_water_heaters` — which tanks follow vacation.
 - :func:`anti_legionella_heaters` — which of those still get the weekly hot cycle.
 - :func:`room_heaters_off` — whether a room heater (``cyclic_loads`` in
@@ -30,6 +31,25 @@ def resolve_vacation_enabled(config_enabled: bool, ha_vacation: bool, entity_wir
     if entity_wired:
         return ha_vacation
     return config_enabled or ha_vacation
+
+
+def ha_vacation_from_input(input_data: Mapping[str, Any] | None) -> bool:
+    """The HA vacation boolean as the planner's input carries it.
+
+    backend/core/forecasts.py reads input_sensors.vacation_mode into
+    ``input_data["context"]["vacation_mode"]`` — never into ``initial_state``,
+    which is where the planner used to look. With the boolean wired (and so
+    authoritative) that read was always False: the planner never saw a vacation
+    switched on in HA, only the UI's config flag, and only on sites without the
+    boolean. ``initial_state`` stays as a fallback for replays and callers that
+    put it there.
+    """
+    data = input_data or {}
+    for key in ("context", "initial_state"):
+        section = data.get(key)
+        if isinstance(section, dict) and section.get("vacation_mode"):
+            return True
+    return False
 
 
 def excluded_from_vacation(entry: Mapping[str, Any] | None) -> bool:

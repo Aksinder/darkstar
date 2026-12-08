@@ -51,6 +51,7 @@ from planner.strategy.s_index import (
 )
 from planner.vacation_rules import (
     anti_legionella_heaters,
+    ha_vacation_from_input,
     partition_vacation_water_heaters,
     resolve_vacation_enabled,
     room_heaters_off,
@@ -1313,7 +1314,7 @@ class PlannerPipeline:
         _input_sensors_cfg = cast("dict[str, Any]", active_config.get("input_sensors") or {})
         vacation_enabled = resolve_vacation_enabled(
             _vac_cfg.get("enabled", False),
-            bool((input_data.get("initial_state") or {}).get("vacation_mode", False)),
+            ha_vacation_from_input(input_data),
             bool(str(_input_sensors_cfg.get("vacation_mode") or "").strip()),
         )
         # Away-mode strategy overrides. Every key is optional; absent => today's
