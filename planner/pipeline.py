@@ -49,6 +49,12 @@ from planner.strategy.s_index import (
     calculate_safety_floor,
     derive_battery_value_sek_per_kwh,
 )
+from planner.vacation_rules import (
+    anti_legionella_heaters,
+    partition_vacation_water_heaters,
+    resolve_vacation_enabled,
+    room_heaters_off,
+)
 from planner.vacation_state import load_last_anti_legionella, save_last_anti_legionella
 from planner.water_floor_deferral import DeferralConfig, decide_floor_deferral
 from planner.water_shortfall import (
@@ -59,43 +65,6 @@ from planner.water_shortfall import (
 from utils.config_parsing import strict_bool
 
 logger = logging.getLogger("darkstar.planner")
-
-
-def partition_vacation_water_heaters(
-    water_heaters_cfg: list[dict[str, Any]],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Split enabled water heaters into ``(excluded, included)`` for vacation mode.
-
-    Excluded tanks (``exclude_from_vacation: true`` — e.g. a Villavagn rented out while the
-    owners are away) keep their NORMAL comfort heating. Included tanks have comfort heating
-    cleared and only get an anti-legionella cycle when one is due. Disabled tanks drop out of
-    both lists.
-    """
-    excluded = [
-        wh
-        for wh in water_heaters_cfg
-        if wh.get("enabled", True) and wh.get("exclude_from_vacation", False)
-    ]
-    included = [
-        wh
-        for wh in water_heaters_cfg
-        if wh.get("enabled", True) and not wh.get("exclude_from_vacation", False)
-    ]
-    return excluded, included
-
-
-def resolve_vacation_enabled(config_enabled: bool, ha_vacation: bool, entity_wired: bool) -> bool:
-    """Decide whether vacation mode is active from its two sources.
-
-    When an HA boolean is WIRED (input_sensors.vacation_mode set), it is authoritative
-    in BOTH directions — the person flipping it off in the app must end vacation even
-    if ``water_heating.vacation_mode.enabled`` was left true in the config (a stale
-    config flag once kept suppressing comfort heating half a day after homecoming,
-    with the tank empty). Without a wired entity, the config flag decides.
-    """
-    if entity_wired:
-        return ha_vacation
-    return config_enabled or ha_vacation
 
 
 def _load_previous_schedule() -> list[dict[str, Any]]:
@@ -997,6 +966,7 @@ class PlannerPipeline:
         config: dict[str, Any],
         slots: list[Any],
         states: list[dict[str, Any]] | None = None,
+        vacation_enabled: bool = False,
     ) -> dict[str, dict[int, float]]:
         """Greedy price-curve schedule for cyclic_loads (see planner/cyclic_preschedule.py).
 
@@ -1046,6 +1016,13 @@ class PlannerPipeline:
             mode = load_mode(c)
             if mode == MODE_WINDOW:
                 if not c.get("enabled", True):
+                    continue
+                if room_heaters_off(config.get("vacation"), vacation_enabled, c):
+                    # Away: the executor holds the room outside its windows (off, or
+                    # the setback floor) — an explicit off everywhere, exactly what a
+                    # horizon with no window books, not an unknown (absent) load.
+                    logger.info("Window load %s: vacation — windows not booked", load_id)
+                    window_plan[load_id] = {}
                     continue
                 windows = windows_from_iso(st.get("windows"))
                 if windows is None:
@@ -1649,6 +1626,7 @@ class PlannerPipeline:
             active_config,
             kepler_input.slots,
             cast("list[dict[str, Any]]", initial_state.get("cyclic_load_states", []) or []),
+            vacation_enabled=vacation_enabled,
         )
         # A cyclic load with a phase_map also records its kWh per phase, so the
         # fuse-relief rows put it on its own phase instead of the learned base split.
@@ -1912,8 +1890,10 @@ class PlannerPipeline:
             kepler_config.water_heaters = list(excluded_heaters)
             kepler_config.water_heating_max_gap_hours = 0.0
 
-            # Anti-legionella applies ONLY to the INCLUDED (on-vacation) tanks, when due.
-            if included_cfg:
+            # Anti-legionella applies ONLY to the INCLUDED (on-vacation) tanks that have
+            # not opted out (anti_legionella: false — a spa cannot reach 65 C), when due.
+            al_cfg = anti_legionella_heaters(included_cfg)
+            if al_cfg:
                 # Check if anti-legionella cycle is due
                 sqlite_path = active_config.get("learning", {}).get(
                     "sqlite_path", "data/planner_learning.db"
@@ -1948,7 +1928,7 @@ class PlannerPipeline:
                     duration_hours = float(vacation_cfg.get("anti_legionella_duration_hours", 3.0))
                     # Anti-legionella heaters: only the INCLUDED tanks, min_kwh = power x duration.
                     al_heaters = build_water_heater_inputs(
-                        included_cfg, active_config.get("water_heating", {}), water_heater_states
+                        al_cfg, active_config.get("water_heating", {}), water_heater_states
                     )
                     for h in al_heaters:
                         h.min_kwh_per_day = h.power_kw * duration_hours

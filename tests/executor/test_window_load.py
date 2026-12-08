@@ -1816,3 +1816,92 @@ class TestConfig:
         assert [load.id for load in loads] == ["c"]
         assert "unknown mode 'windows'" in caplog.text
         assert "mode: window needs window_entities" in caplog.text
+
+
+VAC = "input_boolean.vacation_mode"
+
+
+def _away(rig: Rig, *, opt_in: bool = True, wired: bool = True, load_cfg=None) -> None:
+    """Vacation config as the engine reads it from the full config each tick."""
+    cfg: dict[str, Any] = {
+        "vacation": {"room_heaters_off": True} if opt_in else {},
+        "cyclic_loads": [load_cfg or {"id": "kim_heater", "mode": "window"}],
+    }
+    if wired:
+        cfg["input_sensors"] = {"vacation_mode": VAC}
+        rig.ha.states[VAC] = "on"
+    else:
+        cfg["input_sensors"] = {}
+        cfg["water_heating"] = {"vacation_mode": {"enabled": True}}
+    rig.engine._full_config = cfg
+
+
+class TestVacation:
+    """vacation.room_heaters_off: an away house does not heat a room every evening."""
+
+    @pytest.mark.asyncio
+    async def test_away_switches_a_heating_room_off(self, tmp_path):
+        rig = Rig(tmp_path, _load(), {CAL: "on"})
+        await rig.tick(0)
+        assert rig.plug == "on"
+        _away(rig)
+        await rig.tick(10)
+        assert rig.plug == "off"
+        state, attrs = rig.ha.status
+        assert state == "off" and "vacation" in attrs["reason"]
+
+    @pytest.mark.asyncio
+    async def test_away_never_reads_the_calendar(self, tmp_path):
+        rig = Rig(tmp_path, _load(window_event_match="kim"), {CAL: "on"},
+                  events=[(_at(-60), _at(60))])
+        _away(rig)
+        await rig.tick(0)
+        assert rig.plug == "off" and rig.fetches == []
+
+    @pytest.mark.asyncio
+    async def test_homecoming_restores_the_calendar(self, tmp_path):
+        rig = Rig(tmp_path, _load(), {CAL: "on"})
+        _away(rig)
+        await rig.tick(0)
+        assert rig.plug == "off"
+        rig.ha.states[VAC] = "off"
+        await rig.tick(10)
+        assert rig.plug == "on"
+
+    @pytest.mark.asyncio
+    async def test_setback_still_holds_while_away(self, tmp_path):
+        rig = Rig(tmp_path, _load(**THERMO, setback_temp_c=15.0), {CAL: "on"})
+        _away(rig)
+        _temp(rig, "14.2")
+        await rig.tick(0)
+        assert rig.plug == "on"
+        state, attrs = rig.ha.status
+        assert state == "setback" and attrs["target_temp"] == 15.0
+
+    @pytest.mark.asyncio
+    async def test_without_opt_in_the_calendar_still_heats(self, tmp_path):
+        rig = Rig(tmp_path, _load(), {CAL: "on"})
+        _away(rig, opt_in=False)
+        await rig.tick(0)
+        assert rig.plug == "on"
+
+    @pytest.mark.asyncio
+    async def test_guest_room_is_excluded(self, tmp_path):
+        rig = Rig(tmp_path, _load(), {CAL: "on"})
+        _away(rig, load_cfg={"id": "kim_heater", "exclude_from_vacation": True})
+        await rig.tick(0)
+        assert rig.plug == "on"
+
+    @pytest.mark.asyncio
+    async def test_the_ui_vacation_button_counts_without_a_wired_boolean(self, tmp_path):
+        rig = Rig(tmp_path, _load(), {CAL: "on"})
+        _away(rig, wired=False)
+        await rig.tick(0)
+        assert rig.plug == "off"
+
+    @pytest.mark.asyncio
+    async def test_a_human_force_on_still_heats_while_away(self, tmp_path):
+        rig = Rig(tmp_path, _load(), {CAL: "off", OVERRIDE: "force_on"})
+        _away(rig)
+        await rig.tick(0)
+        assert rig.plug == "on"

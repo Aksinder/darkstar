@@ -87,6 +87,9 @@ STATE_PEAK_OFF = "peak_off"
 STATE_DWELL_HOLD = "dwell_hold"
 STATE_PAUSE_UNKNOWN = "pause_unknown"
 
+# Reason text while vacation holds the room outside its windows.
+AWAY_DETAIL = "vacation — calendar ignored"
+
 PAUSE_PAUSED = "paused"
 PAUSE_HOLD = "hold"
 PAUSE_CLEAR = "clear"
@@ -436,12 +439,21 @@ class WindowLoadRuntime:
         *,
         price: float | None = None,
         price_window: Sequence[float] = (),
+        away: bool = False,
     ) -> Decision:
         """What the gate, the price rules and the optional thermostat want from the
         relay now. ``price`` / ``price_window`` are only read when the load has a
         price rule; an unknown price (None) switches the rules off, never the heater.
+
+        ``away`` (vacation, see planner/vacation_rules.room_heaters_off) closes the
+        window without reading it: no window, no preheat, no early start — the room
+        is off, or held at its setback floor when one is configured.
         """
-        gate = await self.read_gate(ha, load, now_ts, tz_name)
+        gate = (
+            Gate(active=False, detail=AWAY_DETAIL)
+            if away
+            else await self.read_gate(ha, load, now_ts, tz_name)
+        )
         self._last_gate[load.id] = gate
 
         rules = load.price_rules
@@ -541,7 +553,10 @@ class WindowLoadRuntime:
         # Opening is immediate, and a fresh process has nothing to confirm.
         self._last_known_gate[load.id] = gate
         raw_in_window = bool(gate.active or gate.preheat)
-        closing = not raw_in_window and self._raw_in_window.get(load.id) is True
+        # Away is a decision, not a flickering calendar: nothing to confirm.
+        closing = (
+            not away and not raw_in_window and self._raw_in_window.get(load.id) is True
+        )
         self._raw_in_window[load.id] = raw_in_window
         in_window = raw_in_window or closing
         if gate.active:
@@ -550,6 +565,8 @@ class WindowLoadRuntime:
             reason = f"preheating {load.preheat_minutes:.0f} min before the window"
         elif closing:
             reason = "window closed — confirming on the next tick"
+        elif away:
+            reason = AWAY_DETAIL
         else:
             reason = "no window active"
 

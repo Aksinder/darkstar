@@ -735,3 +735,31 @@ class TestPriceRulesInThePlan:
         assert states["alex_heater"]["price_rule_state"] == attrs
         assert "price_rule_state" not in states["kim_heater"]
         assert "sensor.darkstar_kim_heater_heating_state" not in read
+
+
+class TestVacation:
+    """vacation.room_heaters_off: the calendar's evenings are not booked while away."""
+
+    def _plan(self, cfg: dict[str, Any], load=KIM):
+        slots = _slots()
+        st = {"id": load["id"], "windows": _windows((T0 + 8 * Q, T0 + 16 * Q))}
+        return PlannerPipeline._preschedule_cyclic_loads(  # type: ignore[arg-type]
+            None, {"cyclic_loads": [load], **cfg}, slots, [st], vacation_enabled=True
+        )
+
+    def test_away_with_opt_in_books_an_explicit_off(self):
+        assert self._plan({"vacation": {"room_heaters_off": True}}) == {"kim_heater": {}}
+
+    def test_away_without_opt_in_books_the_window(self):
+        assert self._plan({}) == {"kim_heater": dict.fromkeys(range(8, 16), 0.5)}
+
+    def test_excluded_room_keeps_its_window(self):
+        plan = self._plan(
+            {"vacation": {"room_heaters_off": True}},
+            load={**KIM, "exclude_from_vacation": True},
+        )
+        assert plan == {"kim_heater": dict.fromkeys(range(8, 16), 0.5)}
+
+    def test_pumps_are_not_room_heaters(self):
+        plan = self._plan({"vacation": {"room_heaters_off": True}}, load=POOL)
+        assert sum(plan["poolpump"].values()) > 0

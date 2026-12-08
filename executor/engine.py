@@ -36,6 +36,11 @@ import pytz
 from backend.core.load_windows import MODE_WINDOW
 from backend.core.secrets import load_home_assistant_config
 from backend.loads.service import LoadDisaggregator
+from planner.vacation_rules import (
+    excluded_from_vacation,
+    resolve_vacation_enabled,
+    room_heaters_off,
+)
 
 from .actions import ActionDispatcher, ActionResult, HAClient
 from .config import LoadGroupConfig, load_executor_config, load_yaml
@@ -3964,6 +3969,41 @@ class ExecutorEngine:
             return None
         return -value if inverted else value
 
+    async def _vacation_active(self) -> bool:
+        """Is the house away? The SAME answer the planner gives
+        (planner/vacation_rules.resolve_vacation_enabled): a wired
+        input_sensors.vacation_mode boolean decides in both directions, otherwise
+        the config flag the UI's vacation button sets. Reading only the entity left
+        the executor at home while the planner was away whenever vacation was
+        started from the UI on a site without the boolean.
+        """
+        cfg = self._full_config
+        flag = bool(
+            ((cfg.get("water_heating") or {}).get("vacation_mode") or {}).get("enabled", False)
+        )
+        entity = str((cfg.get("input_sensors") or {}).get("vacation_mode") or "").strip()
+        ha_on = False
+        if entity and self.ha_client:
+            raw = await self.ha_client.get_state_value(entity)
+            ha_on = str(raw).lower() in ("on", "true", "home")
+        return resolve_vacation_enabled(flag, ha_on, bool(entity))
+
+    def _config_entry(self, section: str, entry_id: str) -> dict[str, Any] | None:
+        """The raw config entry ``section[]`` with this id (None when absent)."""
+        for entry in (getattr(self, "_full_config", None) or {}).get(section, []) or []:
+            if isinstance(entry, dict) and str(entry.get("id", "")) == entry_id:
+                return entry
+        return None
+
+    def _water_on_vacation(self, device: Any, ctx: dict[str, Any] | None) -> bool:
+        """True => this tank follows vacation now: away, and not exclude_from_vacation
+        (the planner keeps an excluded tank on normal heating, so must we)."""
+        if not ctx or not ctx.get("vacation"):
+            return False
+        return not excluded_from_vacation(
+            self._config_entry("water_heaters", str(getattr(device, "id", "")))
+        )
+
     async def _water_energy_ctx(
         self, state: SystemState, export_price: float | None
     ) -> dict[str, Any]:
@@ -3992,11 +4032,7 @@ class ExecutorEngine:
         if price is not None:
             state.current_import_price = price
 
-        vacation = False
-        vac_entity = sensors.get("vacation_mode")
-        if vac_entity and self.ha_client:
-            raw = await self.ha_client.get_state_value(vac_entity)
-            vacation = str(raw).lower() in ("on", "true", "home")
+        vacation = await self._vacation_active()
 
         needs_fuse = any(
             getattr(d, "fuse_shed", False) for d in self.config.water_heater_devices
@@ -4415,9 +4451,17 @@ class ExecutorEngine:
             price, price_window = await runtime.price_inputs(
                 load, now, self._slot_import_price, self._price_window
             )
+        # Vacation (opt-in, vacation.room_heaters_off): the room is held outside its
+        # windows — off, or at its setback floor — however the calendar reads.
+        # Below the pause, the fuse and the human: a force_on still heats a room.
+        away = room_heaters_off(
+            self._full_config.get("vacation"),
+            await self._vacation_active(),
+            self._config_entry("cyclic_loads", load.id),
+        )
         decision = await runtime.decide(
             self.ha_client, load, slot.water_heater_plans or {}, now, tz_name,
-            price=price, price_window=price_window,
+            price=price, price_window=price_window, away=away,
         )
         prev_state = self.__dict__.setdefault("_window_state_logged", {})
         if prev_state.get(load.id) != decision.state:
@@ -5075,7 +5119,7 @@ class ExecutorEngine:
         energy looks. The planner already zeroes the plan on vacation; since this path
         overrides the plan it has to honour that itself.
         """
-        if not getattr(device, "surplus_boost", False) or ctx["vacation"]:
+        if not getattr(device, "surplus_boost", False) or self._water_on_vacation(device, ctx):
             return None
         blocked_by = self._group_sibling_claiming_supply(device)
         if blocked_by is not None:
@@ -5160,6 +5204,12 @@ class ExecutorEngine:
         goes through. Any unreadable input falls through to the normal off-write.
         """
         if not getattr(device, "idle_hold", False):
+            return False
+        # Vacation: the planner's OFF is meant. Holding it would let the spa keep
+        # heating itself on its own thermostat whenever surplus or a cheap price
+        # says "idle" — the same 40-degree spa for an empty house that the
+        # surplus boost already refuses.
+        if self._water_on_vacation(device, ctx):
             return False
         # Only a write TO the off temperature is ever suppressed; a heat command
         # always goes through. Anything non-numeric is not our case — act normally.
@@ -5453,12 +5503,8 @@ class ExecutorEngine:
             vac_floor = (self._full_config.get("vacation", {}) or {}).get(
                 "export_floor_soc_percent"
             )
-            if vac_floor is not None:
-                vac_entity = self._full_config.get("input_sensors", {}).get("vacation_mode")
-                if vac_entity:
-                    raw = await self.ha_client.get_state_value(vac_entity)
-                    if str(raw).lower() in ("on", "true", "home"):
-                        state.vacation_export_floor_percent = float(vac_floor)
+            if vac_floor is not None and await self._vacation_active():
+                state.vacation_export_floor_percent = float(vac_floor)
         except Exception as e:
             logger.warning("Vacation export-floor read failed (keeping config floor): %s", e)
 

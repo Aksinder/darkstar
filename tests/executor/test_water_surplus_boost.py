@@ -196,3 +196,52 @@ class TestSurplusBoostHold:
         ctx = self._ctx(201, -1662, 0.3)
         ctx["import_price"] = None
         assert eng._water_surplus_boost(dev, 1800, ctx, 0.0) is None
+
+
+class TestVacationScope:
+    """Vacation refuses the boost only for tanks that follow vacation."""
+
+    def _engine(self, entry):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from executor.engine import ExecutorEngine
+
+        eng = ExecutorEngine.__new__(ExecutorEngine)
+        eng._water_boost_state = {}
+        eng._water_boost_hold_until = {}
+        eng._water_hold_state = {}
+        eng.config = MagicMock()
+        eng._heater_price_ceiling = lambda device, ctx: 0.9
+        eng._full_config = {"water_heaters": [entry]}
+        dev = SimpleNamespace(
+            id=entry["id"], surplus_boost=True, idle_hold=True, temp_boost=40,
+            power_kw=1.8, idle_power_w=100.0, absorb_cap_kwh_per_day=8.0,
+            surplus_boost_min_minutes=0.0,
+        )
+        return eng, dev
+
+    @staticmethod
+    def _ctx(vacation):
+        return {
+            "vacation": vacation, "grid_w": -2500.0, "battery_w": 0.0,
+            "import_price": 0.3, "export_price": 0.3,
+        }
+
+    def test_excluded_tank_keeps_boosting_while_away(self):
+        eng, dev = self._engine({"id": "villa", "exclude_from_vacation": True})
+        assert eng._water_surplus_boost(dev, 0.0, self._ctx(True), 0.0) == 40
+
+    def test_included_tank_is_refused_while_away(self):
+        eng, dev = self._engine({"id": "spa"})
+        assert eng._water_surplus_boost(dev, 0.0, self._ctx(True), 0.0) is None
+
+    def test_idle_hold_lets_the_off_write_through_while_away(self):
+        """Away, the planner's OFF is meant: the spa must not keep heating itself."""
+        eng, dev = self._engine({"id": "spa"})
+        assert eng._water_idle_hold(dev, 20, 20, 1800.0, self._ctx(False)) is True
+        assert eng._water_idle_hold(dev, 20, 20, 1800.0, self._ctx(True)) is False
+
+    def test_idle_hold_still_holds_an_excluded_tank_while_away(self):
+        eng, dev = self._engine({"id": "villa", "exclude_from_vacation": True})
+        assert eng._water_idle_hold(dev, 20, 20, 1800.0, self._ctx(True)) is True

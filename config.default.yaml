@@ -197,6 +197,7 @@ water_heating:
 #     name: "Kims element"
 #     enabled: true
 #     mode: window                 # default "daily" = everything above
+#     exclude_from_vacation: false # true = keeps its calendar under vacation.room_heaters_off
 #     switch_entity: switch.kims_uttag
 #     power_sensor: sensor.kims_uttag_power   # metered + taken out of base load
 #     power_kw: 1.0                # nameplate
@@ -396,6 +397,11 @@ water_heaters:
     exclude_from_vacation: false     # When vacation is active, this tank still gets NORMAL comfort
                                      # heating instead of being shut off (e.g. a rented-out Villavagn
                                      # tank while the owners are away). Default false = follows vacation.
+    anti_legionella: true            # Vacation only: false = this tank skips the weekly anti-legionella
+                                     # cycle. Set it on a spa: it cannot reach 65 C (its own controller
+                                     # stops near 40 C), so the cycle only heats an empty house's tub.
+                                     # A followed-vacation spa is otherwise held OFF: no surplus boost,
+                                     # and idle_hold lets the off-write through.
     idle_hold: false                 # For heaters with their OWN thermostat (a spa), where writing
                                      # "off" discards standing warmth rather than just ending a block.
                                      # When true, a planned OFF is SKIPPED while the appliance is idle
@@ -929,6 +935,14 @@ vacation:
   # A value below battery.min_soc_percent buys nothing: min_soc is defended at
   # 1000 SEK/kWh and simply clamps this. Keep it >= min_soc_percent.
   # export_floor_soc_percent: 14
+  #
+  # Switch the room heaters off while away: every cyclic_loads entry in
+  # mode: window ignores its calendar and stays outside its windows — off, or at
+  # its setback_temp_c floor when one is set (away is not "frost allowed"). Pumps
+  # in daily mode are not comfort and are left alone. A room with
+  # exclude_from_vacation: true (a guest sleeps there) keeps its calendar; a
+  # human force_on still heats. Only an explicit true enables it.
+  # room_heaters_off: true
 
 # S-Index Configuration (Risk & Safety Strategy)
 s_index:
