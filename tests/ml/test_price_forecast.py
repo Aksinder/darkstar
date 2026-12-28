@@ -330,6 +330,9 @@ async def test_generate_price_forecasts_repeated_runs_do_not_grow_rows(tmp_db, p
         patch("ml.price_forecast.get_regional_weather") as mock_weather,
         patch("ml.price_forecast.compute_regional_wind_index") as mock_wind_index,
         patch("ml.price_forecast.build_price_features_batch") as mock_build_features,
+        # After the publication hour the generator emits D+2..D+7 only when D+1 is
+        # really published. Pin that, or the row count depends on the wall clock.
+        patch("ml.price_forecast._covers", return_value=True),
     ):
         mock_weather.return_value = {"coord1": pd.DataFrame({"temp_c": [5.0]})}
         mock_wind_index.return_value = pd.Series([1.0])

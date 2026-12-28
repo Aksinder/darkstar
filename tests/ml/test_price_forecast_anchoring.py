@@ -155,6 +155,9 @@ async def test_generate_price_forecasts_passes_session_and_caps_published_prices
         ),
         patch("ml.price_forecast.compute_regional_wind_index", return_value=pd.Series([1.0])),
         patch("ml.price_forecast.build_price_features_batch", side_effect=build_features),
+        # After the publication hour the generator emits D+2..D+7 only when D+1 is
+        # really published. Pin that, or the row count depends on the wall clock.
+        patch("ml.price_forecast._covers", return_value=True),
     ):
         await generate_price_forecasts(
             {"timezone": "Europe/Stockholm", "nordpool": {"price_area": "SE3"}},
