@@ -215,6 +215,9 @@ class FuseFakeHA:
     async def get_state_value(self, entity):
         return self.states.get(entity)
 
+    async def get_reported_state(self, entity):
+        return await self.get_state(entity)
+
     async def get_state(self, entity):
         if entity not in self.states:
             return None
@@ -360,6 +363,9 @@ class TestReviewFixes:
         ctl._last_a["easee_fmb"] = 14.0
 
         class RaisingHA(FuseFakeHA):
+            async def get_reported_state(self, entity):
+                return await self.get_state(entity)
+
             async def get_state(self, entity):
                 if entity == "sensor.ph_b":
                     raise RuntimeError("404 Not Found")

@@ -23,6 +23,8 @@ from typing import Any, cast
 
 import aiohttp
 
+from backend.core.ha_timestamps import last_reported_template, with_live_report
+
 from .config import ExcessPVSinkSpec, ExecutorConfig
 from .controller import ControllerDecision
 from .profiles import INVERTER_STATE_KEY, InverterProfile, ModeAction
@@ -451,6 +453,36 @@ class HAClient:
                     e.status,
                 )
             return None
+
+    async def get_reported_state(self, entity_id: str) -> dict[str, Any] | None:
+        """:meth:`get_state` with a live ``last_reported``.
+
+        For callers that judge whether a sensor is ALIVE. Plain get_state carries a
+        ``last_reported`` that is frozen while the value is unchanged (see
+        backend/core/ha_timestamps.py). One extra call, only when it looks old.
+        """
+        return await with_live_report(
+            await self.get_state(entity_id), lambda: self._fetch_last_reported(entity_id)
+        )
+
+    async def _fetch_last_reported(self, entity_id: str) -> str | None:
+        """One attempt, no retry: the caller falls back to the REST timestamp."""
+        template = last_reported_template(entity_id)
+        if template is None:
+            return None
+        session = await self._get_session()
+        started = time.monotonic()
+        try:
+            async with session.post(
+                f"{self.base_url}/api/template",
+                json={"template": template},
+                timeout=self.read_timeout,
+            ) as response:
+                response.raise_for_status()
+                return await response.text()
+        finally:
+            self._http_calls += 1
+            self._http_seconds += time.monotonic() - started
 
     def _remember_attributes(self, entity_id: str, state: Any) -> None:
         """Keep a number entity's attributes from a state read (see cached_attributes)."""

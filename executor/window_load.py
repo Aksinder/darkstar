@@ -305,7 +305,7 @@ class WindowLoadRuntime:
         last_updated. Fahrenheit is converted; a value outside TEMP_PLAUSIBLE_C is a
         glitch and must not start setback heating or stop a heater.
         """
-        state = await ha.get_state(load.temp_sensor)
+        state = await ha.get_reported_state(load.temp_sensor)
         if not isinstance(state, Mapping):
             return None, False
         try:
@@ -395,7 +395,7 @@ class WindowLoadRuntime:
         if load.id in self._rule_state:
             return
         try:
-            status = await ha.get_state(status_entity_id(load.id))
+            status = await ha.get_reported_state(status_entity_id(load.id))
         except Exception:
             return
         if not isinstance(status, Mapping):

@@ -35,6 +35,9 @@ class RecordingHA:
     async def get_state_value(self, entity):
         return self.states.get(entity)
 
+    async def get_reported_state(self, entity):
+        return await self.get_state(entity)
+
     async def get_state(self, entity):
         if entity not in self.states:
             return None

@@ -23,7 +23,11 @@ from backend.core.ev_arrival import (
     reserve_kwh,
 )
 from backend.core.ev_presence import ev_is_home, haversine_km
-from backend.core.ha_timestamps import reading_timestamp
+from backend.core.ha_timestamps import (
+    last_reported_template,
+    reading_timestamp,
+    with_live_report,
+)
 from backend.core.load_windows import (
     MODE_WINDOW,
     load_mode,
@@ -253,6 +257,32 @@ async def get_ha_entity_state(entity_id: str) -> dict[str, Any] | None:
             return data
     except Exception as exc:
         print(f"Warning: Could not fetch HA entity {entity_id}: {exc}")
+        return None
+
+
+async def get_ha_last_reported(entity_id: str) -> str | None:
+    """Live ``last_reported`` (ISO) via a template; None if HA cannot tell.
+
+    The REST state carries a frozen copy, see backend/core/ha_timestamps.py.
+    """
+    template = last_reported_template(entity_id)
+    ha_config = secrets.load_home_assistant_config()
+    url = ha_config.get("url")
+    token = ha_config.get("token")
+    if template is None or not url or not token:
+        return None
+    try:
+        async with ha_http_client() as client:
+            response = await client.post(
+                f"{url.rstrip('/')}/api/template",
+                headers=make_ha_headers(token),
+                json={"template": template},
+                timeout=5.0,
+            )
+            response.raise_for_status()
+            return response.text
+    except Exception as exc:
+        logger.warning("Could not read last_reported for %s: %s", entity_id, exc)
         return None
 
 
@@ -1082,6 +1112,11 @@ async def get_initial_state(
             # Uses last_reported (advances on every poll, even when the value is
             # unchanged) so a steady-but-alive Modbus SoC is not flagged stale;
             # falls back to last_updated/last_changed on HA < 2024.3.
+            # The REST copy of last_reported is frozen while the value is unchanged, so
+            # an old-looking one is checked against HA's live value first.
+            soc_state = await with_live_report(
+                soc_state, lambda: get_ha_last_reported(soc_entity_id)
+            )
             soc_timestamp = reading_timestamp(soc_state)
         else:
             # Critical safety check: Do not default to 50% if we expected a live reading.

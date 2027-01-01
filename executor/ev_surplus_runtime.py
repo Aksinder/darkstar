@@ -1034,7 +1034,7 @@ class EVSurplusController:
         """
         if not entity:
             return None, None, None
-        state = cast("dict[str, Any] | None", await ha.get_state(entity))
+        state = cast("dict[str, Any] | None", await ha.get_reported_state(entity))
         if not state:
             return None, None, None
         value = _f(state.get("state"))

@@ -26,6 +26,9 @@ class TimedHA(FakeHA):
         super().__init__(states)
         self.stamps = stamps  # entity -> ISO 8601
 
+    async def get_reported_state(self, entity):
+        return await self.get_state(entity)
+
     async def get_state(self, entity):
         base = await super().get_state(entity)
         if base is not None and entity in self.stamps:

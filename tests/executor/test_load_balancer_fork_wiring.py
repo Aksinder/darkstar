@@ -170,6 +170,9 @@ class FakeHA:
         self.states = states or {}
         self.calls: list[tuple[str, str, str | None, dict[str, Any] | None]] = []
 
+    async def get_reported_state(self, entity: str):
+        return await self.get_state(entity)
+
     async def get_state(self, entity: str):
         value = self.states.get(entity)
         if isinstance(value, Exception):

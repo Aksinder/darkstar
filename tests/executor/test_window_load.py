@@ -66,6 +66,9 @@ class FakeHA:
             return None  # the real client swallows read errors into None
         return value
 
+    async def get_reported_state(self, entity_id: str):
+        return await self.get_state(entity_id)
+
     async def get_state(self, entity_id: str):
         value = await self.get_state_value(entity_id)
         if value is None:

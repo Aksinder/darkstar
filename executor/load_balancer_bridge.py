@@ -295,7 +295,7 @@ async def read_phase_samples(
         if phase is None or not entity:
             continue
         try:
-            state = await ha.get_state(entity)
+            state = await ha.get_reported_state(entity)
         except Exception as exc:
             logger.debug("Load balancer: phase read failed for %s: %s", entity, exc)
             continue
