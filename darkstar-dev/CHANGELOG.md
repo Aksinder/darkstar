@@ -1,3 +1,7 @@
+## dev-20270102.1157 — 2027-01-02 12:00
+
+- Merge branch 'feat/ev-start-penalty'
+
 ## dev-20261117.1258 — 2026-11-17 13:00
 
 - fix(ev): read the car right after every wake press, and let one press finish
