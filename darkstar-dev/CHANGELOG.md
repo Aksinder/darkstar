@@ -1,3 +1,7 @@
+## dev-20270102.1503 — 2027-01-02 15:06
+
+- Merge pull request #6 from Aksinder/fix/null-prices-and-config
+
 ## dev-20270102.1249 — 2027-01-02 12:51
 
 - Merge pull request #3 from Aksinder/fix/thermal-load-type
