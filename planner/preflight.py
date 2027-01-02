@@ -107,7 +107,7 @@ def check_soc_staleness(input_data: dict[str, Any], now: datetime | None = None)
 
 
 def check_ev_chargers(config: dict[str, Any]) -> None:
-    ev_chargers = config.get("ev_chargers", [])
+    ev_chargers: list[dict[str, Any]] = config.get("ev_chargers") or []
     for ev in ev_chargers:
         if not ev.get("enabled", True):
             continue
@@ -127,7 +127,7 @@ def check_ev_chargers(config: dict[str, Any]) -> None:
 
 
 def check_ev_deadlines(config: dict[str, Any], now: datetime) -> None:
-    ev_chargers = config.get("ev_chargers", [])
+    ev_chargers: list[dict[str, Any]] = config.get("ev_chargers") or []
     for ev in ev_chargers:
         if not ev.get("enabled", True):
             continue

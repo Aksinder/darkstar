@@ -1405,7 +1405,7 @@ def load_executor_config(config_path: str = "config.yaml") -> ExecutorConfig:
     load_balancing = _parse_load_balancing_config(data, system_data)
 
     # Self-heal give_way_order against the enabled type="current" chargers.
-    ev_chargers_raw = data.get("ev_chargers", [])
+    ev_chargers_raw: Any = data.get("ev_chargers") or []
     current_type_charger_ids: list[str] = []
     if isinstance(ev_chargers_raw, list):
         for idx, item in enumerate(cast("list[Any]", ev_chargers_raw)):
@@ -1694,9 +1694,9 @@ def load_executor_config(config_path: str = "config.yaml") -> ExecutorConfig:
     )
 
     # Per-device EV charger config (multi-device support)
-    ev_chargers_array = data.get("ev_chargers", [])
+    ev_chargers_array: list[dict[str, Any]] = data.get("ev_chargers") or []
     ev_chargers_list: list[EVChargerDeviceConfig] = []
-    for idx, charger in enumerate(cast("list[dict[str, Any]]", ev_chargers_array)):
+    for idx, charger in enumerate(ev_chargers_array):
         if not charger.get("enabled", True):
             continue
         charger_id = str(charger.get("id", f"ev_charger_{idx}"))

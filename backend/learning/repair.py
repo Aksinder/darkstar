@@ -270,7 +270,7 @@ async def repair_observations(
     ev_sensors = (
         [
             str(ev.get("sensor"))
-            for ev in config.get("ev_chargers", [])
+            for ev in cast("list[dict[str, Any]]", config.get("ev_chargers") or [])
             if ev.get("enabled", True) and ev.get("sensor")
         ]
         if config.get("system", {}).get("has_ev_charger", False)

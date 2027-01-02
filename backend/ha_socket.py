@@ -138,7 +138,7 @@ class HAWebSocketClient:
 
             # Rev F64: EV Charging sensors - monitor ALL enabled EV chargers with indexed keys
             if system.get("has_ev_charger", False):
-                ev_chargers = cfg.get("ev_chargers", [])
+                ev_chargers: list[dict[str, Any]] = cfg.get("ev_chargers") or []
                 self.ev_charger_configs = []
                 # Phase 7: Separate tracking per sensor type to avoid cross-type collisions
                 used_power_sensors: set[str] = set()
@@ -863,7 +863,7 @@ class HAWebSocketClient:
         try:
             # Check if replan_on_plugin/replan_on_unplug is enabled in config (Rev EVFIX: use ev_chargers[])
             cfg = load_yaml("config.yaml")
-            ev_chargers = cfg.get("ev_chargers", [])
+            ev_chargers: list[dict[str, Any]] = cfg.get("ev_chargers") or []
 
             # Task 7.2: Find the specific charger that triggered the replan (or first enabled)
             triggering_ev = None

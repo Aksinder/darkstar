@@ -530,7 +530,7 @@ async def _record_observation(
     # Collect EV charger sensor reads into the batch
     ev_charger_sensors: list[str] = []
     if config.get("system", {}).get("has_ev_charger", False):
-        ev_chargers = config.get("ev_chargers", [])
+        ev_chargers: list[dict[str, Any]] = config.get("ev_chargers") or []
         for ev_charger in ev_chargers:
             if ev_charger.get("enabled", True):
                 sensor = ev_charger.get("sensor")
@@ -733,7 +733,7 @@ async def _record_observation(
     # (no read at all, booked as 0 — the charger's real energy then stays in base load).
     ev_unmeasured: dict[str, str] = {}
     if config.get("system", {}).get("has_ev_charger", False):
-        ev_chargers = config.get("ev_chargers", [])
+        ev_chargers: list[dict[str, Any]] = config.get("ev_chargers") or []
         for ev_charger in ev_chargers:
             if ev_charger.get("enabled", True):
                 sensor = ev_charger.get("sensor")

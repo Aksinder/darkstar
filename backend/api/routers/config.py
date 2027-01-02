@@ -532,7 +532,7 @@ def _validate_config_for_save(
     # EV Charger: WARNING (feature disabled, system still works)
     # ARC15: Validate new ev_chargers[] array format
     if system_cfg.get("has_ev_charger", False):
-        ev_chargers = config.get("ev_chargers", [])
+        ev_chargers: list[dict[str, Any]] = config.get("ev_chargers") or []
 
         if config_version >= 2 and ev_chargers:
             # Validate new array format
