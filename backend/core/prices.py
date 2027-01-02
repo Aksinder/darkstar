@@ -192,7 +192,13 @@ async def get_nordpool_data(
         )
         if raw and "areas" in raw and price_area in raw["areas"]:
             values: list[dict[str, Any]] = raw["areas"][price_area].get("values", [])
-            return [v for v in values if v["start"].astimezone(local_tz).date() == day]
+            entries = [v for v in values if v["start"].astimezone(local_tz).date() == day]
+            # A hole in the live series could be planned across as if the slots were
+            # adjacent, so a day with a null price is a failed day: today falls back to
+            # the last good series, tomorrow to the forecast.
+            if any(v["value"] is None for v in entries):
+                raise ValueError(f"Nordpool returned a null price for {day}")
+            return entries
         return []
 
     try:
@@ -371,8 +377,17 @@ async def get_nordpool_data_for_date(
         .get(price_area, {})
         .get("values", [])
     )
-    entries = [v for v in values if v["start"].astimezone(local_tz).date() == day]
-    return _process_nordpool_data(entries, config) if entries else []
+    try:
+        # A null price leaves only its own slot unpriced; the rest of the day is repaired.
+        entries = [
+            v
+            for v in values
+            if v["start"].astimezone(local_tz).date() == day and v["value"] is not None
+        ]
+        return _process_nordpool_data(entries, config) if entries else []
+    except Exception as exc:
+        logger.warning("Nordpool prices for %s could not be processed: %s", day, exc)
+        return []
 
 
 def forecast_value_to_spot_sek_kwh(model_value: float, config: dict[str, Any]) -> float:
