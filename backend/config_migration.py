@@ -167,7 +167,7 @@ def remove_deprecated_keys(config: dict[str, Any]) -> tuple[dict[str, Any], bool
         # Navigate to nested object
         for part in parts:
             if isinstance(obj, dict) and part in obj:
-                obj = obj[part]
+                obj = cast("dict[Any, Any]", obj)[part]
             else:
                 break
         else:
@@ -541,7 +541,7 @@ def validate_config_for_write(config: dict[str, Any], strict: bool = True) -> bo
             # Navigate to nested object
             for part in parts:
                 if isinstance(obj, dict) and part in obj:
-                    obj = obj[part]
+                    obj = cast("dict[Any, Any]", obj)[part]
                 else:
                     break
             else:
@@ -606,10 +606,10 @@ def _strip_comment_tokens(obj: Any) -> None:
         except Exception:  # pragma: no cover - defensive against ruamel internals
             pass
     if isinstance(obj, dict):
-        for v in obj.values():
+        for v in cast("dict[Any, Any]", obj).values():
             _strip_comment_tokens(v)
     elif isinstance(obj, list):
-        for v in obj:
+        for v in cast("list[Any]", obj):
             _strip_comment_tokens(v)
 
 

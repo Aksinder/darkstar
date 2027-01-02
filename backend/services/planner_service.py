@@ -310,7 +310,7 @@ class PlannerService:
         try:
             with Path("data/schedule.json").open() as f:
                 data = json.load(f)
-            meta = data.get("meta") or {}
+            meta: dict[str, Any] = data.get("meta") or {}
             return len(data.get("schedule", [])), str(meta.get("plan_source") or "kepler")
         except Exception:
             return 0, "kepler"

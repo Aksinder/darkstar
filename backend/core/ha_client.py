@@ -5,7 +5,7 @@ import math
 import re
 import threading
 import time as _time
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -74,7 +74,7 @@ def _shared_client_for(loop: asyncio.AbstractEventLoop) -> httpx.AsyncClient | N
 
 
 @contextlib.asynccontextmanager
-async def ha_http_client() -> AsyncIterator[httpx.AsyncClient]:
+async def ha_http_client() -> AsyncGenerator[httpx.AsyncClient]:
     """Yield an httpx client for one HA call.
 
     On a registered loop: the shared client, left open. Anywhere else: a fresh client,
@@ -473,10 +473,14 @@ async def get_power_history_batch(
         return None
 
     result: dict[str, list[dict[str, Any]]] = {}
-    for series in data or []:
+    for series in cast("list[Any]", data or []):
         if not isinstance(series, list) or not series:
             continue
-        entity = str(series[0].get("entity_id", "")) if isinstance(series[0], dict) else ""
+        entity = (
+            str(cast("dict[str, Any]", series[0]).get("entity_id", ""))
+            if isinstance(series[0], dict)
+            else ""
+        )
         if entity:
             result[entity] = series
     # A series with no unit anywhere gets the entity's current unit written into (a copy
@@ -818,7 +822,11 @@ async def get_water_heated_today_by_tank(config: dict[str, Any]) -> dict[str, fl
         # zero-on-uncertainty direction (over-run a filter, never under-run it).
         # mode: window loads (room heaters) have no daily need to credit against.
         water_heaters = water_heaters + [
-            c for c in (config.get("cyclic_loads", []) or [])
+            c
+            for c in cast(
+                "list[dict[str, Any] | list[Any] | str | float | None]",
+                config.get("cyclic_loads", []) or [],
+            )
             if isinstance(c, dict)
             and c.get("enabled", True)
             and load_mode(c) != MODE_WINDOW
@@ -1227,7 +1235,10 @@ async def get_initial_state(
     # tomorrow's cheap hours just because the first planned hour lies beyond the
     # gap. Read from the switch: ON = running now; OFF = its last_changed.
     cyclic_load_states: list[dict[str, Any]] = []
-    for cyclic in config.get("cyclic_loads", []) or []:
+    for cyclic in cast(
+        "list[dict[str, Any] | list[Any] | str | float | None]",
+        config.get("cyclic_loads", []) or [],
+    ):
         if not isinstance(cyclic, dict) or not cyclic.get("enabled", True):
             continue
         cid = str(cyclic.get("id", ""))
@@ -1794,7 +1805,7 @@ async def get_load_profile_from_ha(config: dict[str, Any]) -> list[float]:
         # sensor resetting to 0 overnight and coming back), not consumption.
         _recorder_cfg: Any = config.get("recorder", {})
         max_meter_delta_kwh = float(
-            (_recorder_cfg if isinstance(_recorder_cfg, dict) else {}).get(
+            cast("dict[str, Any]", _recorder_cfg if isinstance(_recorder_cfg, dict) else {}).get(
                 "max_meter_delta_kwh", 50.0
             )
         )

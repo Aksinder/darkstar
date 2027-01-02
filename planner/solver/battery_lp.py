@@ -28,7 +28,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import pulp  # type: ignore[import]
 
@@ -224,10 +224,10 @@ def solve_battery_only(
 
     objective: Any = pulp.lpSum(cost_terms)
     if live:
-        objective += _MIN_SOC_PENALTY * pulp.lpSum(soc_under.values())
-        objective += _MAX_SOC_PENALTY * pulp.lpSum(soc_over.values())
+        objective += cast("Any", _MIN_SOC_PENALTY * pulp.lpSum(soc_under.values()))
+        objective += cast("Any", _MAX_SOC_PENALTY * pulp.lpSum(soc_over.values()))
         if export_floor_active:
-            objective += _EXPORT_FLOOR_PENALTY * pulp.lpSum(export_floor_viol.values())
+            objective += cast("Any", _EXPORT_FLOOR_PENALTY * pulp.lpSum(export_floor_viol.values()))
         if config.target_soc_kwh is not None and config.target_soc_penalty_sek > 0:
             under: Any = pulp.LpVariable("target_under", lowBound=0.0)  # type: ignore[reportUnknownMemberType]
             prob += soc[T] >= config.target_soc_kwh - under

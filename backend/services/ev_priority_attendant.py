@@ -31,7 +31,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytz
 import requests
@@ -46,8 +46,10 @@ _STATE_PATH = Path("data/ev_priority_ask.json")
 
 class EVPriorityAttendant:
     def __init__(self, config: dict[str, Any]):
-        surplus = (config.get("executor", {}) or {}).get("ev_surplus", {}) or {}
-        attendant = surplus.get("priority_attendant", {}) or {}
+        surplus: dict[str, Any] = (
+            cast("dict[str, Any]", config.get("executor", {}) or {}).get("ev_surplus", {}) or {}
+        )
+        attendant: dict[str, Any] = surplus.get("priority_attendant", {}) or {}
         self.priority_entity: str | None = surplus.get("priority_entity")
         self.enabled: bool = bool(attendant.get("enabled", True)) and bool(
             self.priority_entity
@@ -61,10 +63,12 @@ class EVPriorityAttendant:
         self.notify_service: str | None = (
             attendant.get("notify_service")
             or surplus.get("notify_service")
-            or ((config.get("executor", {}) or {}).get("notifications", {}) or {}).get(
-                "service"
-            )
-            or (config.get("notifications", {}) or {}).get("service")
+            or cast(
+                "dict[str, Any]",
+                cast("dict[str, Any]", config.get("executor", {}) or {}).get("notifications", {})
+                or {},
+            ).get("service")
+            or cast("dict[str, Any]", config.get("notifications", {}) or {}).get("service")
         )
         self.tz = pytz.timezone(str(config.get("timezone", "Europe/Stockholm")))
         self._state: dict[str, Any] = self._load_state()

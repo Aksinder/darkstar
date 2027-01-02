@@ -292,7 +292,9 @@ def normalize_excess_pv_sinks(excess_pv_data: dict[str, Any]) -> list[dict[str, 
         }
 
     custom_raw = excess_pv_data.get("custom_entity")
-    custom: dict[str, Any] = custom_raw if isinstance(custom_raw, dict) else {}
+    custom: dict[str, Any] = (
+        cast("dict[str, Any]", custom_raw) if isinstance(custom_raw, dict) else {}
+    )
     legacy_active = bool(custom.get("enabled", False)) or (
         str(excess_pv_data.get("sink", "disabled")).lower() == "custom_entity"
     )
@@ -1580,13 +1582,13 @@ def load_executor_config(config_path: str = "config.yaml") -> ExecutorConfig:
                     heater.get("override_timeout_minutes") or 0.0
                 ),
                 drift_alert_after=int(
-                    heater.get("drift_alert_after")
+                    cast("Any", heater.get("drift_alert_after"))
                     if heater.get("drift_alert_after") is not None
                     else WaterHeaterDeviceConfig.drift_alert_after
                 ),
                 phase_map=tuple(
                     str(x).strip().lower()
-                    for x in (heater.get("phase_map") or [])
+                    for x in cast("Any", heater.get("phase_map") or [])
                     if str(x).strip()
                 ),
                 absorb_cap_kwh_per_day=_float_or_none(
@@ -1639,7 +1641,7 @@ def load_executor_config(config_path: str = "config.yaml") -> ExecutorConfig:
                 fuse_shed=bool(raw_cl.get("fuse_shed", False)),
                 phase_map=tuple(
                     str(x).strip().lower()
-                    for x in (raw_cl.get("phase_map") or [])
+                    for x in cast("Any", raw_cl.get("phase_map") or [])
                     if str(x).strip()
                 ),
                 surplus_run=bool(raw_cl.get("surplus_run", False)),

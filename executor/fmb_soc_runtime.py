@@ -99,7 +99,7 @@ def parse_fmb_soc_config(executor_data: dict[str, Any]) -> FmbSocRuntimeConfig |
         status_entity=raw.get("status_entity") or None,
         correction_entity=raw.get("correction_entity") or None,
         writeback_entity=raw.get("writeback_entity") or None,
-        publish_entity_id=raw.get("publish_entity_id")
+        publish_entity_id=cast("str", raw.get("publish_entity_id"))
         if raw.get("publish_entity_id") is not None
         else "sensor.darkstar_fmb_soc_estimate",
         publish_rate_entity_id=(

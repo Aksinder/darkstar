@@ -43,7 +43,7 @@ import math
 import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from planner.errors import PlannerError
 from planner.solver.battery_lp import BenchmarkTerms, solve_battery_only
@@ -98,7 +98,7 @@ def _flags(row: Mapping[str, Any]) -> dict[str, Any]:
         parsed = json.loads(raw) if isinstance(raw, str) else raw
     except ValueError:
         return {"unparseable": True}
-    return parsed if isinstance(parsed, dict) else {}
+    return cast("dict[str, Any]", parsed) if isinstance(parsed, dict) else {}
 
 
 def unverified_codes(row: Mapping[str, Any]) -> list[str]:
@@ -350,7 +350,7 @@ def benchmark_day(
         )
         for r in rows
     ]
-    no_discharge = []
+    no_discharge: list[bool] = []
     for r, s in zip(rows, slots, strict=True):
         hours = (s.end_time - s.start_time).total_seconds() / 3600.0
         no_discharge.append(hours > 0 and float(r["ev_charging_kwh"]) / hours > EV_CHARGING_MIN_KW)
@@ -420,7 +420,9 @@ def summarize(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     degraded_by_flag: dict[str, int] = {}
     excluded_by_flag: dict[str, int] = {}
     for r in records:
-        targets = [(unverified_by_flag, r.get("unverified_by_flag"))]
+        targets: list[tuple[dict[str, int], dict[str, Any] | None]] = [
+            (unverified_by_flag, r.get("unverified_by_flag"))
+        ]
         targets.append((degraded_by_flag, r.get("degraded_by_flag")))
         if r.get("reason") == "not_clean_recording":
             targets.append((excluded_by_flag, r.get("unverified_by_flag")))
@@ -430,7 +432,7 @@ def summarize(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         by_status[r["status"]] = by_status.get(r["status"], 0) + 1
         if r.get("reason"):
             by_reason[r["reason"]] = by_reason.get(r["reason"], 0) + 1
-        for w in r.get("warnings") or []:
+        for w in cast("list[str]", r.get("warnings") or []):
             by_warning[w] = by_warning.get(w, 0) + 1
     return {
         "days_total": len(records),

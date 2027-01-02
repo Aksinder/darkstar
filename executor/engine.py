@@ -1528,7 +1528,7 @@ class ExecutorEngine:
         return False
 
     async def _apply_water_temp_gated(
-        self, temp: float, device: Any, *, log_key: str
+        self, temp: int, device: Any, *, log_key: str
     ) -> None:
         """Set a water device's temp UNLESS it is control-paused (rent-out hands-off).
 
@@ -2818,7 +2818,9 @@ class ExecutorEngine:
         """
         ev_plan = {
             k: round(float(v), 2)
-            for k, v in (getattr(slot, "ev_charger_plans", None) or {}).items()
+            for k, v in cast(
+                "dict[str, Any]", getattr(slot, "ev_charger_plans", None) or {}
+            ).items()
             if v
         }
         would = (
@@ -3133,7 +3135,7 @@ class ExecutorEngine:
             return False
         if (now_ts - last_ok) > float(cfg.fuse_stale_after_s) or grid_w <= 0.0:
             return False
-        return max(abs(float(a)) for a in phases.values()) >= float(budget)
+        return max(abs(float(a)) for a in cast("dict[Any, Any]", phases).values()) >= float(budget)
 
     def _apply_hold_fuse_relief(self, decision: Any) -> None:
         """Let a Hold slot's idle battery relieve the fuse.
@@ -3986,9 +3988,11 @@ class ExecutorEngine:
         """
         cfg = self._full_config
         flag = bool(
-            ((cfg.get("water_heating") or {}).get("vacation_mode") or {}).get("enabled", False)
+            cast("Any", cast("Any", cfg.get("water_heating") or {}).get("vacation_mode") or {}).get(
+                "enabled", False
+            )
         )
-        entity = str((cfg.get("input_sensors") or {}).get("vacation_mode") or "").strip()
+        entity = str(cast("Any", cfg.get("input_sensors") or {}).get("vacation_mode") or "").strip()
         ha_on = False
         if entity and self.ha_client:
             raw = await self.ha_client.get_state_value(entity)
@@ -3997,9 +4001,14 @@ class ExecutorEngine:
 
     def _config_entry(self, section: str, entry_id: str) -> dict[str, Any] | None:
         """The raw config entry ``section[]`` with this id (None when absent)."""
-        for entry in (getattr(self, "_full_config", None) or {}).get(section, []) or []:
-            if isinstance(entry, dict) and str(entry.get("id", "")) == entry_id:
-                return entry
+        for entry in cast(
+            "Any", cast("Any", getattr(self, "_full_config", None) or {}).get(section, []) or []
+        ):
+            if (
+                isinstance(entry, dict)
+                and str(cast("dict[str, Any]", entry).get("id", "")) == entry_id
+            ):
+                return cast("dict[str, Any]", entry)
         return None
 
     def _water_on_vacation(self, device: Any, ctx: dict[str, Any] | None) -> bool:
@@ -4025,7 +4034,7 @@ class ExecutorEngine:
         # — see battery_charge_w() in executor/water_hold.py.
         battery_w = battery_charge_w(
             servo_signed_w=await self._signed_power(
-                (self._full_config.get("executor", {}).get("ev_surplus", {}) or {}).get(
+                cast("Any", self._full_config.get("executor", {}).get("ev_surplus", {}) or {}).get(
                     "battery_power_entity"
                 ),
                 False,
@@ -4249,7 +4258,7 @@ class ExecutorEngine:
                     self._cyclic_extra_ts.pop(load.id, None)
                     continue
 
-                plans = slot.water_heater_plans or {}
+                plans: dict[str, float] = slot.water_heater_plans or {}
                 if load.id not in plans:
                     # ABSENT is not OFF. A plan that predates this load's config, or
                     # a kept-previous plan after a solver timeout, has no opinion
@@ -4728,7 +4737,7 @@ class ExecutorEngine:
         setpoint = None
         if isinstance(raw, dict):
             state = raw.get("state")
-            attrs = raw.get("attributes") or {}
+            attrs = cast("Any", raw.get("attributes") or {})
             sp = attrs.get("temperature")
             if isinstance(sp, int | float):
                 setpoint = float(sp)
@@ -5363,7 +5372,7 @@ class ExecutorEngine:
         # configs. Fail-soft — a malformed value keeps the default.
         with contextlib.suppress(ValueError, TypeError, AttributeError):
             state.min_soc_percent = float(
-                (self._full_config.get("battery", {}) or {}).get(
+                cast("Any", self._full_config.get("battery", {}) or {}).get(
                     "min_soc_percent", state.min_soc_percent
                 )
             )
@@ -5507,7 +5516,7 @@ class ExecutorEngine:
         # (review-caught before deploy). Fail-soft: any error keeps the
         # configured floor, and homecoming restores it on the next tick.
         try:
-            vac_floor = (self._full_config.get("vacation", {}) or {}).get(
+            vac_floor = cast("Any", self._full_config.get("vacation", {}) or {}).get(
                 "export_floor_soc_percent"
             )
             if vac_floor is not None and await self._vacation_active():
@@ -5792,7 +5801,7 @@ class ExecutorEngine:
         """
         if self._ev_surplus is None:
             return False
-        notes = getattr(self._ev_surplus, "last_plan_note", None) or {}
+        notes = cast("Any", getattr(self._ev_surplus, "last_plan_note", None) or {})
         if not notes:
             return False
         values = [str(v) for v in cast("dict[str, Any]", notes).values()]

@@ -51,7 +51,7 @@ jobs:
           pip install --require-hashes --no-build-isolation -r requirements.lock -r requirements-dev.lock
       - name: Run Pyright (fails only above the baseline)
         env:
-          PYRIGHT_MAX_ERRORS: '582'
+          PYRIGHT_MAX_ERRORS: '46'
         run: |
           code=0
           pyright > pyright.log || code=$?

@@ -147,7 +147,7 @@ def dataframe_to_json_response(
         # numpy bool must not leak into schedule.json.
         forecast_flag = record.get("price_is_forecast")
         record["price_is_forecast"] = isinstance(forecast_flag, bool | np.bool_) and bool(
-            forecast_flag
+            cast("Any", forecast_flag)
         )
 
         # Normalize water_heaters: ensure it's always a dict, not NaN

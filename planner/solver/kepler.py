@@ -11,7 +11,7 @@ import re
 from collections import defaultdict
 from datetime import timedelta  # Rev WH2
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pulp  # type: ignore[import,no-redef]
 
@@ -672,8 +672,8 @@ class KeplerSolver:
 
             # Energy DELIVERED into the car (grid x charge_efficiency) must equal the
             # sum of its buckets — bucket capacities are SoC spans, i.e. car-side kWh.
-            prob += ev_charge_efficiency(charger) * pulp.lpSum(
-                ev_energy[d][t] for t in range(T)
+            prob += cast(
+                "Any", ev_charge_efficiency(charger) * pulp.lpSum(ev_energy[d][t] for t in range(T))
             ) == pulp.lpSum(ev_bucket_charged[d][i] for i in range(num_buckets))
 
         # Soft departure energy targets (default none): one continuous shortfall slack
@@ -1361,7 +1361,8 @@ class KeplerSolver:
                             (ev_energy[c.id][t], c.max_power_kw * slot_hours[t], c.phases)
                         )
                     known_pa = {
-                        str(k).upper(): float(v) for k, v in (s_pa.phased_load_kwh or {}).items()
+                        str(k).upper(): float(v)
+                        for k, v in cast("dict[str, Any]", s_pa.phased_load_kwh or {}).items()
                     }
                     base_pa = max(0.0, s_pa.load_kwh - sum(known_pa.values()))
                 for k, f in enumerate(fracs):

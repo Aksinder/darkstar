@@ -12,7 +12,7 @@ import math
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import pytz
@@ -680,7 +680,7 @@ def get_historical_weather_series(
     df = df.sort_index()
 
     df = interpolate_capped(df)
-    df.index = df.index.tz_convert(tz)
+    df.index = cast("pd.DatetimeIndex", df.index).tz_convert(tz)
 
     radiation = df.get("shortwave_radiation_w_m2")
     if radiation is not None:

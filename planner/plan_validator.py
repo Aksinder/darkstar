@@ -99,7 +99,7 @@ class _Collector:
             self.warnings.append(msg)
 
 
-def _finite(*values: float) -> bool:
+def _finite(*values: object) -> bool:
     return all(isinstance(v, int | float) and math.isfinite(v) for v in values)
 
 

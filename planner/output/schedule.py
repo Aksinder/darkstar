@@ -85,7 +85,7 @@ async def save_schedule_to_json(
 
     version = get_git_version()
 
-    output = {
+    output: dict[str, Any] = {
         "schedule": merged_schedule,
         "meta": {
             "planned_at": datetime.now().isoformat(),

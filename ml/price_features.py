@@ -8,7 +8,7 @@ forecasting model, including calendar features, price lags, and weather inputs.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import pytz
@@ -334,7 +334,7 @@ def build_price_features_batch(
     # Half-open [start, end): the slot AT end_time belongs to the next day (and the
     # next horizon) -- including it gave 97 rows per day, one mislabeled.
     slots = dst_safe_date_range(start=start_time, end=end_time, freq="15min", tz=tz_str)
-    slots = slots[slots < end_time]
+    slots = cast("pd.DatetimeIndex", slots[slots < cast("Any", end_time)])
 
     records: list[dict[str, Any]] = []
     for slot in slots:
@@ -345,7 +345,7 @@ def build_price_features_batch(
         radiation = None
 
         if weather_df is not None and not weather_df.empty and slot in weather_df.index:
-            row = weather_df.loc[slot]
+            row: Any = weather_df.loc[slot]
             _wind = row.get("wind_index")
             _temp = row.get("temperature_c") or row.get("temp_c")
             _cloud = row.get("cloud_cover") or row.get("cloud_cover_pct")

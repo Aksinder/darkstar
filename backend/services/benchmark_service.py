@@ -18,7 +18,7 @@ import contextlib
 import json
 import logging
 from datetime import UTC, date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytz
 
@@ -46,7 +46,9 @@ PLANNER_WAIT_MAX_S = 15 * 60.0
 
 def benchmark_settings(config: dict[str, Any]) -> tuple[bool, time, int]:
     """(enabled, run_at local time, window_days) from learning.hindsight_benchmark."""
-    cfg = (config.get("learning") or {}).get("hindsight_benchmark") or {}
+    cfg: dict[str, Any] = (
+        cast("dict[str, Any]", config.get("learning") or {}).get("hindsight_benchmark") or {}
+    )
     enabled = bool(cfg.get("enabled", True))
     run_at = DEFAULT_RUN_AT
     raw = cfg.get("run_at")

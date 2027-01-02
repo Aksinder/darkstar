@@ -469,7 +469,9 @@ async def run_publisher_loop(
     appliances, tanks = build_tracked_from_config(config)
     unknown_cfg: dict[str, Any] = config.get("unknown_load", {}) or {}
     publish_unknown = bool(unknown_cfg.get("enabled", False))
-    load_power_entity = (config.get("input_sensors") or {}).get("load_power")
+    load_power_entity: Any = cast("dict[str, Any]", config.get("input_sensors") or {}).get(
+        "load_power"
+    )
     publish_spa = any_bathing_enabled(config)
     if not appliances and not tanks and not publish_unknown and not publish_spa:
         logger.info("Cycle publisher: no tracked loads/tanks configured; not starting")

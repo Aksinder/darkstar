@@ -422,12 +422,19 @@ class DeferrableApplianceController:
             sw_state = (
                 await ha.get_state(app.switch_entity) if app.switch_entity else None
             )
-            sw_raw = sw_state.get("state") if isinstance(sw_state, dict) else None
+            sw_raw = (
+                cast("dict[str, Any]", sw_state).get("state")
+                if isinstance(sw_state, dict)
+                else None
+            )
             # HA stamps the context that produced the state: a service call carries the
             # calling user's id, a device reporting itself carries None. Free here — the
             # same read that gives us on/off tells us whose hand it was.
             sw_user_id = (
-                (sw_state.get("context") or {}).get("user_id")
+                cast(
+                    "dict[str, Any]",
+                    cast("dict[str, Any]", sw_state).get("context") or {},
+                ).get("user_id")
                 if isinstance(sw_state, dict)
                 else None
             )
@@ -752,7 +759,9 @@ class DeferrableApplianceController:
             logger.debug("Deferrable: could not discover own user id: %s", exc)
             return None
         if isinstance(st, dict):
-            uid = (st.get("context") or {}).get("user_id")
+            uid = cast(
+                "dict[str, Any]", cast("dict[str, Any]", st).get("context") or {}
+            ).get("user_id")
             if uid:
                 self._own_user_id = str(uid)
                 logger.info("Deferrable: Darkstar's HA user id is %s", self._own_user_id)

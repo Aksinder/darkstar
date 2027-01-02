@@ -391,7 +391,7 @@ def next_recurring_deadline_ts(
 
 
 def _valid_phase_map(
-    raw_map: list, fg: dict, charger_id: str
+    raw_map: list[Any], fg: dict[str, Any], charger_id: str
 ) -> tuple[str, ...]:
     """Lowercase the map and drop names not in fuse_guard.phase_entities.
 
@@ -400,7 +400,7 @@ def _valid_phase_map(
     instead degrades to the CONSERVATIVE all-phases budget, loudly.
     """
     names = tuple(str(p).lower() for p in raw_map)
-    known = {str(k).lower() for k in (fg.get("phase_entities") or {})}
+    known = {str(k).lower() for k in cast("dict[str, Any]", fg.get("phase_entities") or {})}
     if not names or not known:
         return names
     kept = tuple(n for n in names if n in known)
@@ -414,7 +414,7 @@ def _valid_phase_map(
     return kept
 
 
-def _plan_gate_soc(planner_entry: dict | None, charger_id: str) -> float | None:
+def _plan_gate_soc(planner_entry: dict[str, Any] | None, charger_id: str) -> float | None:
     """The plan-floor soc-gate = the PLANNER's first penalty band's max_soc.
 
     Single source (F6): the gate IS the guarantee band, so an owner edit to the
@@ -423,7 +423,7 @@ def _plan_gate_soc(planner_entry: dict | None, charger_id: str) -> float | None:
     """
     if not planner_entry:
         return None
-    bands = planner_entry.get("penalty_levels") or []
+    bands: Any = planner_entry.get("penalty_levels") or []
     if not bands:
         return None
     v = _f(bands[0].get("max_soc"))
@@ -483,10 +483,10 @@ def parse_ev_surplus_config(
         battery_assist_allowance_w=float(ba.get("allowance_w", 6000.0)),
         battery_assist_soc_hysteresis=float(ba.get("soc_hysteresis", 3.0)),
         ev_priority_battery_cap_enabled=bool(
-            (pol.get("ev_priority_battery_cap") or {}).get("enabled", False)
+            cast("dict[str, Any]", pol.get("ev_priority_battery_cap") or {}).get("enabled", False)
         ),
         ev_priority_cap_hysteresis_w=float(
-            (pol.get("ev_priority_battery_cap") or {}).get("hysteresis_w", 200.0)
+            cast("dict[str, Any]", pol.get("ev_priority_battery_cap") or {}).get("hysteresis_w", 200.0)
         ),
         gain=float(pol.get("gain", 0.5)),
         deadband_w=float(pol.get("deadband_w", 250.0)),
@@ -2129,11 +2129,11 @@ class EVSurplusController:
             self.last_ev_priority_cap_w = None
             return {"enabled": True, "skipped": "core sensors unreadable"}
         self._core_skip_since = None
-        pv_w = src[0] or 0.0
-        grid_w = src[1]
-        battery_w = src[2]
+        pv_w = cast("float | None", src[0]) or 0.0
+        grid_w = cast("float", src[1])
+        battery_w = cast("float", src[2])
         # Unknown home-battery SoC must DISABLE battery assist (0), never enable it (100).
-        soc = src[3] if src[3] is not None else 0.0
+        soc = cast("float", src[3]) if src[3] is not None else 0.0
         # Price source: Darkstar's own spot series first (direct Nordpool fetch with
         # cache + D+1 forecast fallback), price_entity only as a last resort. The HA
         # sensor chain served a stuck literal 0 during the 2026-08-24 outage — a value
@@ -2150,7 +2150,7 @@ class EVSurplusController:
             # sensor-chain loss (both feed from Nordpool — the 2026-08-24 outage killed
             # both, and the stuck 0 would have opened cheap_grid at peak prices). Only
             # the internal series may authorize the negative-price tiers.
-            sensor_price = src[4]
+            sensor_price = cast("float | None", src[4])
             if sensor_price is not None and sensor_price > 0.0:
                 price = sensor_price
                 price_source = "entity"
@@ -2179,7 +2179,7 @@ class EVSurplusController:
                         "solar-only until a price source recovers.",
                         "unreadable or <= 0" if cfg.price_entity else "not configured",
                     )
-        remaining_solar = src[5] or 0.0
+        remaining_solar = cast("float | None", src[5]) or 0.0
         vacation = bool(src[6])
         priority_order = cast("list[str] | None", src[7])
         # Fuse guard: fresh per-phase currents, or the fail-safe. The readings also
@@ -2761,7 +2761,7 @@ class EVSurplusController:
                 st = await ha.get_state(ccfg.switch_entity)
             except Exception:
                 st = None
-            if isinstance(st, dict) and str(st.get("state")).strip().lower() == "off":
+            if isinstance(st, dict) and str(cast("dict[str, Any]", st).get("state")).strip().lower() == "off":
                 skip_write = True
                 logger.info(
                     "EV surplus: %s switch already off at startup — adopting OFF "

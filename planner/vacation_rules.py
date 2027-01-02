@@ -13,7 +13,7 @@ never disagree about whether the house is away or which device follows it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -47,7 +47,7 @@ def ha_vacation_from_input(input_data: Mapping[str, Any] | None) -> bool:
     data = input_data or {}
     for key in ("context", "initial_state"):
         section = data.get(key)
-        if isinstance(section, dict) and section.get("vacation_mode"):
+        if isinstance(section, dict) and cast("dict[str, Any]", section).get("vacation_mode"):
             return True
     return False
 
