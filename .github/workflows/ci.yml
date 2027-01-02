@@ -35,8 +35,9 @@ jobs:
   typecheck-backend:
     name: Typecheck Backend (Pyright)
     runs-on: ubuntu-latest
-    # Informational for now: strict pyright has a ~42-error pre-existing baseline.
-    # Drive that to 0, then drop continue-on-error to make this a hard gate.
+    # Ratchet: strict pyright has a large pre-existing baseline, so this check fails only
+    # when the count rises above it. Lower PYRIGHT_MAX_ERRORS as errors are fixed, never
+    # raise it; at 0, drop continue-on-error to make this a hard gate.
     continue-on-error: true
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
@@ -48,8 +49,25 @@ jobs:
         run: |
           pip install --require-hashes -r requirements-build.lock
           pip install --require-hashes --no-build-isolation -r requirements.lock -r requirements-dev.lock
-      - name: Run Pyright
-        run: pyright
+      - name: Run Pyright (fails only above the baseline)
+        env:
+          PYRIGHT_MAX_ERRORS: '582'
+        run: |
+          code=0
+          pyright > pyright.log || code=$?
+          cat pyright.log
+          # 0 = clean, 1 = errors found; anything else means pyright itself failed.
+          if [ "$code" -gt 1 ]; then exit "$code"; fi
+          errors=$(sed -nE 's/^([0-9]+) errors?, .*/\1/p' pyright.log | tail -n 1)
+          if [ -z "$errors" ]; then
+            echo "::error::Could not read the error count from pyright's output"
+            exit 1
+          fi
+          if [ "$errors" -gt "$PYRIGHT_MAX_ERRORS" ]; then
+            echo "::error::$errors type errors, the baseline is $PYRIGHT_MAX_ERRORS: this change adds new ones"
+            exit 1
+          fi
+          echo "::notice::$errors type errors (baseline $PYRIGHT_MAX_ERRORS)"
 
   test-core:
     name: Tests (core suite)

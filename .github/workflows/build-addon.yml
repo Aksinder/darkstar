@@ -122,7 +122,11 @@ jobs:
           tags: |
             ${{ env.REGISTRY }}/${{ steps.setup.outputs.image_name }}-${{ matrix.arch }}:${{ steps.setup.outputs.version }}
             ${{ env.REGISTRY }}/${{ steps.setup.outputs.image_name }}-${{ matrix.arch }}:latest
-          cache-from: type=gha
+          # Reuse unchanged layers (apt, npm, pip) between builds, so the house only pulls
+          # what changed: a full image pull stalls the HA VM and drops the Zigbee stick.
+          # One scope per image and arch, or the parallel jobs overwrite each other's cache.
+          cache-from: type=gha,scope=${{ steps.setup.outputs.addon_path }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ steps.setup.outputs.addon_path }}-${{ matrix.arch }},ignore-error=true
 
       - name: Update Repository Version (Dev only)
         if: steps.setup.outputs.is_dev == 'true' && matrix.arch == 'amd64'
