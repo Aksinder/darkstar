@@ -298,6 +298,11 @@ def _get_price_lags(
     return lags
 
 
+def _first_present(row: Any, *names: str) -> Any:
+    """First value that is not None. Zero counts: 0 degC, clear sky and night are readings."""
+    return next((v for v in (row.get(name) for name in names) if v is not None), None)
+
+
 def build_price_features_batch(
     start_time: datetime,
     end_time: datetime,
@@ -347,9 +352,9 @@ def build_price_features_batch(
         if weather_df is not None and not weather_df.empty and slot in weather_df.index:
             row: Any = weather_df.loc[slot]
             _wind = row.get("wind_index")
-            _temp = row.get("temperature_c") or row.get("temp_c")
-            _cloud = row.get("cloud_cover") or row.get("cloud_cover_pct")
-            _rad = row.get("radiation_wm2") or row.get("shortwave_radiation_w_m2")
+            _temp = _first_present(row, "temperature_c", "temp_c")
+            _cloud = _first_present(row, "cloud_cover", "cloud_cover_pct")
+            _rad = _first_present(row, "radiation_wm2", "shortwave_radiation_w_m2")
 
             # Ensure scalar values (not Series)
             if _wind is not None and not isinstance(_wind, pd.Series):

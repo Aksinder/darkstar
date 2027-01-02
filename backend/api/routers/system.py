@@ -8,7 +8,7 @@ import time
 from collections.abc import Coroutine  # noqa: TC003
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -79,7 +79,7 @@ async def get_system_status() -> StatusResponse:
     # Fetch EV states
     ev_configs: list[dict[str, Any]] = []
     if config.get("system", {}).get("has_ev_charger", False):
-        for ev in config.get("ev_chargers", []):
+        for ev in cast("list[dict[str, Any]]", config.get("ev_chargers") or []):
             if ev.get("enabled", True):
                 ev_configs.append(ev)
 

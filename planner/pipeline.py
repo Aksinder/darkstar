@@ -1791,7 +1791,7 @@ class PlannerPipeline:
         has_ev_charger = system_cfg.get("has_ev_charger", False)
         if has_ev_charger:
             ev_charger_states_raw: list[dict[str, Any]] = initial_state.get("ev_charger_states", [])
-            ev_chargers_cfg: list[dict[str, Any]] = active_config.get("ev_chargers", [])
+            ev_chargers_cfg: list[dict[str, Any]] = active_config.get("ev_chargers") or []
             timezone_name = active_config.get("timezone", "Europe/Stockholm")
 
             # Calculate per-device deadlines and attach to state dicts

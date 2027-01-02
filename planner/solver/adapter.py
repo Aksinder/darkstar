@@ -422,12 +422,17 @@ def build_ev_charger_inputs(
     """
     # Resolve tier -> per-kWh WTP once (empty unless the priority layer is enabled).
     ev_tier_wtp: dict[str, float] = {}
-    lp_cfg: dict[str, Any] = load_priority_cfg or {}
+    lp_cfg = _mapping(load_priority_cfg, "load_priority")
     if bool(lp_cfg.get("enabled", False)):
-        tiers: dict[str, Any] = lp_cfg.get("tiers", {}) or {}
-        for tier_id, tier in tiers.items():
-            tier_spec: dict[str, Any] = tier or {}
-            ev_tier_wtp[str(tier_id)] = float(tier_spec.get("base_wtp_sek_per_kwh", 0.0))
+        for tier_id, tier in _mapping(lp_cfg.get("tiers"), "load_priority.tiers").items():
+            try:
+                ev_tier_wtp[str(tier_id)] = float(
+                    cast("dict[str, Any]", tier or {}).get("base_wtp_sek_per_kwh", 0.0)
+                )
+            except (TypeError, ValueError, AttributeError) as exc:
+                logger.warning(
+                    "load_priority: tier %s is malformed (%s) - ignoring for EVs", tier_id, exc
+                )
 
     dep_cfg: dict[str, Any] = departure_target_cfg or {}
     dep_penalty = float(dep_cfg.get("shortfall_penalty_sek_per_kwh", 0.0) or 0.0)
@@ -867,68 +872,106 @@ def build_load_priorities(
     load that references an unknown tier is skipped (logged), never raising — a bad
     yaml can therefore never harden into a behaviour-changed or infeasible solve.
     """
-    cfg: dict[str, Any] = planner_config.get("load_priority", {}) or {}
+    cfg = _mapping(planner_config.get("load_priority"), "load_priority")
     if not bool(cfg.get("enabled", False)):
         return False, {}
 
-    tiers_cfg: dict[Any, Any] = cfg.get("tiers", {}) or {}
-    loads_cfg: dict[str, Any] = cfg.get("loads", {}) or {}
-    rank_step = float(cfg.get("rank_step_sek_per_kwh", 0.001))
+    tiers_cfg = _mapping(cfg.get("tiers"), "load_priority.tiers")
+    loads_cfg = _mapping(cfg.get("loads"), "load_priority.loads")
+    try:
+        rank_step = float(cfg.get("rank_step_sek_per_kwh", 0.001))
+    except (TypeError, ValueError):
+        logger.warning("load_priority: rank_step_sek_per_kwh is not a number - using 0.001")
+        rank_step = 0.001
     # Stable tier ordering (0 = first declared = most important) for metadata.
     tier_rank_by_id = {name: i for i, name in enumerate(tiers_cfg.keys())}
 
     priorities: dict[str, LoadPriority] = {}
     for load_id, raw in loads_cfg.items():
-        spec: dict[str, Any] = raw or {}
-        tier_id = spec.get("tier")
-        if tier_id is not None and tier_id not in tiers_cfg:
-            logger.warning(
-                "load_priority: load %s references unknown tier %r - skipping",
-                load_id,
-                tier_id,
-            )
+        try:
+            priority = _parse_load_priority(load_id, raw, tiers_cfg, tier_rank_by_id, rank_step)
+        except (TypeError, ValueError, AttributeError) as exc:
+            logger.warning("load_priority: load %s is malformed (%s) - skipping", load_id, exc)
             continue
-        tier: dict[str, Any] = tiers_cfg.get(tier_id, {}) or {}
-        base = float(spec.get("base_wtp_sek_per_kwh", tier.get("base_wtp_sek_per_kwh", 0.0)))
-        urgency = float(
-            spec.get("urgency_wtp_sek_per_kwh", tier.get("urgency_wtp_sek_per_kwh", 0.0))
+        if priority is not None:
+            priorities[str(load_id)] = priority
+    return True, priorities
+
+
+def _mapping(raw: Any, name: str) -> dict[Any, Any]:
+    """``raw`` as a dict; anything else is ignored, with a warning unless it is empty."""
+    if isinstance(raw, dict):
+        return cast("dict[Any, Any]", raw)
+    if raw:
+        logger.warning("%s is not a mapping - ignoring it", name)
+    return {}
+
+
+def _parse_load_priority(
+    load_id: Any,
+    raw: Any,
+    tiers_cfg: dict[Any, Any],
+    tier_rank_by_id: dict[Any, int],
+    rank_step: float,
+) -> LoadPriority | None:
+    """One ``load_priority.loads`` entry, or None when it is skipped. Raises on bad values."""
+    spec: dict[str, Any] = raw or {}
+    tier_id = spec.get("tier")
+    if tier_id is not None and tier_id not in tiers_cfg:
+        logger.warning(
+            "load_priority: load %s references unknown tier %r - skipping",
+            load_id,
+            tier_id,
         )
-        rank = int(spec.get("rank", 0))
-        # Optional dynamic cap (percentile of the rolling 24 h import prices). Accept it
-        # from the per-load spec or the tier default; clamp to (0, 100]; None => static.
-        pct_raw = cast(
-            "float | int | str | None",
-            spec.get("wtp_percentile", tier.get("wtp_percentile")),
-        )
-        dynamic_percentile: float | None = None
-        if pct_raw is not None:
-            try:
-                p = float(pct_raw)
-                if 0.0 < p <= 100.0:
-                    dynamic_percentile = p
-                else:
-                    logger.warning(
-                        "load_priority: load %s wtp_percentile=%r out of (0,100] - ignoring",
-                        load_id,
-                        pct_raw,
-                    )
-            except (TypeError, ValueError):
+        return None
+    tier: dict[str, Any] = tiers_cfg.get(tier_id, {}) or {}
+    base = float(spec.get("base_wtp_sek_per_kwh", tier.get("base_wtp_sek_per_kwh", 0.0)))
+    urgency = float(
+        spec.get("urgency_wtp_sek_per_kwh", tier.get("urgency_wtp_sek_per_kwh", 0.0))
+    )
+    rank = int(spec.get("rank", 0))
+    # Optional dynamic cap (percentile of the rolling 24 h import prices). Accept it
+    # from the per-load spec or the tier default; clamp to (0, 100]; None => static.
+    pct_raw = cast(
+        "float | int | str | None",
+        spec.get("wtp_percentile", tier.get("wtp_percentile")),
+    )
+    dynamic_percentile: float | None = None
+    if pct_raw is not None:
+        try:
+            p = float(pct_raw)
+            if 0.0 < p <= 100.0:
+                dynamic_percentile = p
+            else:
                 logger.warning(
-                    "load_priority: load %s wtp_percentile=%r not a number - ignoring",
+                    "load_priority: load %s wtp_percentile=%r out of (0,100] - ignoring",
                     load_id,
                     pct_raw,
                 )
-        priorities[str(load_id)] = LoadPriority(
-            tier_rank=tier_rank_by_id.get(tier_id, 0),
-            base_wtp_sek_per_kwh=base,
-            urgency_wtp_sek_per_kwh=urgency,
-            # Lower rank => slightly higher WTP => preferred in intra-tier ties.
-            rank_epsilon_sek_per_kwh=-rank * rank_step,
-            dynamic_percentile=dynamic_percentile,
-            dynamic_window_hours=_wtp_window_hours(spec, tier, load_id),
-            may_skip_day=bool(spec.get("may_skip_day", tier.get("may_skip_day", False))),
+        except (TypeError, ValueError):
+            logger.warning(
+                "load_priority: load %s wtp_percentile=%r not a number - ignoring",
+                load_id,
+                pct_raw,
+            )
+    # With no WTP at all the load would be worth 0 to the solver, and a prioritised
+    # heater has no daily-minimum floor to fall back on: it would never heat.
+    wtp_keys = ("base_wtp_sek_per_kwh", "urgency_wtp_sek_per_kwh")
+    if dynamic_percentile is None and not any(k in spec or k in tier for k in wtp_keys):
+        logger.warning(
+            "load_priority: load %s has no tier, WTP or wtp_percentile - skipping", load_id
         )
-    return True, priorities
+        return None
+    return LoadPriority(
+        tier_rank=tier_rank_by_id.get(tier_id, 0),
+        base_wtp_sek_per_kwh=base,
+        urgency_wtp_sek_per_kwh=urgency,
+        # Lower rank => slightly higher WTP => preferred in intra-tier ties.
+        rank_epsilon_sek_per_kwh=-rank * rank_step,
+        dynamic_percentile=dynamic_percentile,
+        dynamic_window_hours=_wtp_window_hours(spec, tier, load_id),
+        may_skip_day=bool(spec.get("may_skip_day", tier.get("may_skip_day", False))),
+    )
 
 
 def _wtp_window_hours(spec: dict[str, Any], tier: dict[str, Any], load_id: str) -> float | None:
@@ -1121,7 +1164,7 @@ def config_to_kepler_config(
     # ARC15: Detect config format and load water heating settings
     config_version = _get_config_version(planner_config)
     water_heaters_cfg = planner_config.get("water_heaters", [])
-    ev_chargers = planner_config.get("ev_chargers", [])
+    ev_chargers: list[dict[str, Any]] = planner_config.get("ev_chargers") or []
     global_wh = planner_config.get("water_heating", {})
 
     # Build per-device WaterHeaterInput list

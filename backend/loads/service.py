@@ -39,7 +39,7 @@ class LoadDisaggregator:
 
         # Check for new entity-centric format (ARC15)
         water_heaters = self.config.get("water_heaters", [])
-        ev_chargers = self.config.get("ev_chargers", [])
+        ev_chargers: list[dict[str, Any]] = self.config.get("ev_chargers") or []
 
         if config_version >= 2 and (water_heaters or ev_chargers):
             # Use new entity-centric format

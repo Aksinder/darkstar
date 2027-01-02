@@ -1298,7 +1298,7 @@ async def get_initial_state(
 
     # Per-device EV state fetching
     has_ev_charger = system_config.get("has_ev_charger", False)
-    ev_chargers_cfg = config.get("ev_chargers", [])
+    ev_chargers_cfg: list[dict[str, Any]] = config.get("ev_chargers") or []
     enabled_ev_chargers = [ev for ev in ev_chargers_cfg if ev.get("enabled", True)]
 
     # Build per-device EV state list
