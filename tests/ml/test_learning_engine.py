@@ -58,7 +58,11 @@ async def test_schema_creation(learning_engine):
 async def test_store_plan_and_metrics(learning_engine):
     """Verify storing plans and calculating plan deviation metrics."""
     # 1. Store a plan
-    now = datetime.now(learning_engine.timezone).replace(minute=0, second=0, microsecond=0)
+    # Use the previous hour: store_plan skips the slot in progress, so slots in the
+    # current hour made this test fail whenever it ran before half past.
+    now = datetime.now(learning_engine.timezone).replace(
+        minute=0, second=0, microsecond=0
+    ) - timedelta(hours=1)
 
     plan_data = [
         {
