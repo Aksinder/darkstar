@@ -1257,9 +1257,8 @@ async def get_initial_state(
 
     # Build per-device EV state list
     ev_charger_states: list[dict[str, Any]] = []
-    ev_start_penalty_on = (
-        float((config.get("kepler") or {}).get("ev_start_penalty_sek", 0.0) or 0.0) > 0.0
-    )
+    kepler_cfg = cast("dict[str, Any]", config.get("kepler") or {})
+    ev_start_penalty_on = float(kepler_cfg.get("ev_start_penalty_sek", 0.0) or 0.0) > 0.0
 
     if has_ev_charger and enabled_ev_chargers:
         # Build batch reads for all enabled chargers

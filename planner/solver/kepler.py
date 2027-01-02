@@ -719,7 +719,7 @@ class KeplerSolver:
                 )
                 for t in range(T):
                     previous_on: Any = ev_charge[d][t - 1] if t > 0 else int(charger.charging_now)
-                    prob += ev_start[t] >= ev_charge[d][t] - previous_on
+                    prob += pulp.lpSum([ev_start[t], previous_on]) >= ev_charge[d][t]
                     ev_start_vars.append(ev_start[t])
 
         # Per-device slack variables for daily minimum soft constraints
