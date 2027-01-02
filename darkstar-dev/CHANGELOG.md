@@ -1,3 +1,7 @@
+## dev-20270102.1249 — 2027-01-02 12:51
+
+- Merge pull request #3 from Aksinder/fix/thermal-load-type
+
 ## dev-20270102.1157 — 2027-01-02 12:00
 
 - Merge branch 'feat/ev-start-penalty'
