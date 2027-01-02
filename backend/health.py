@@ -1077,7 +1077,7 @@ class HealthChecker:
         try:
             from backend.learning.store import OBS_FIX_APPLIED_KEY
 
-            learning_cfg = self._config.get("learning") or {}
+            learning_cfg: dict[str, Any] = self._config.get("learning") or {}
             db_path = learning_cfg.get("sqlite_path", "data/planner_learning.db")
             tz = pytz.timezone(self._config.get("timezone", "Europe/Stockholm"))
 

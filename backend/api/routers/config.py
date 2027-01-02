@@ -896,7 +896,9 @@ def _validate_config_for_save(
 
     forecasting_cfg = config.get("forecasting", {})
     if isinstance(forecasting_cfg, dict):
-        blend_issue = load_blend_weight_issue(forecasting_cfg.get(LOAD_BLEND_WEIGHT_KEY))
+        blend_issue = load_blend_weight_issue(
+            cast("dict[str, Any]", forecasting_cfg).get(LOAD_BLEND_WEIGHT_KEY)
+        )
         if blend_issue is not None:
             issues.append(
                 {

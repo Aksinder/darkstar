@@ -181,9 +181,9 @@ async def get_nordpool_data(
     prices_client = Prices(currency=currency)
 
     async def _fetch_day(day: date) -> list[dict[str, Any]]:
-        raw = await asyncio.wait_for(
+        raw: dict[str, Any] | None = await asyncio.wait_for(
             asyncio.to_thread(
-                prices_client.fetch,
+                cast("Any", prices_client).fetch,
                 end_date=day,
                 areas=[price_area],
                 resolution=resolution_minutes,
@@ -191,7 +191,7 @@ async def get_nordpool_data(
             timeout=10.0,
         )
         if raw and "areas" in raw and price_area in raw["areas"]:
-            values = raw["areas"][price_area].get("values", [])
+            values: list[dict[str, Any]] = raw["areas"][price_area].get("values", [])
             return [v for v in values if v["start"].astimezone(local_tz).date() == day]
         return []
 
@@ -231,7 +231,9 @@ async def get_nordpool_data(
         # Skipped when export_includes_spot is false: the model is trained on the
         # observed export price, which then carries no spot, so it cannot yield one.
         _forecast_usable = bool(
-            (config.get("pricing", {}) or {}).get("export_includes_spot", True)
+            cast("dict[str, Any]", config.get("pricing", {}) or {}).get(
+                "export_includes_spot", True
+            )
         )
         if not tomorrow_values and _forecast_usable:
             try:
@@ -352,9 +354,9 @@ async def get_nordpool_data_for_date(
     price_area = nordpool_config.get("price_area", "SE4")
     local_tz = pytz.timezone(config.get("timezone", "Europe/Stockholm"))
     try:
-        raw = await asyncio.wait_for(
+        raw: dict[str, Any] | None = await asyncio.wait_for(
             asyncio.to_thread(
-                Prices(currency=nordpool_config.get("currency", "SEK")).fetch,
+                cast("Any", Prices(currency=nordpool_config.get("currency", "SEK"))).fetch,
                 end_date=day,
                 areas=[price_area],
                 resolution=nordpool_config.get("resolution_minutes", 60),
@@ -364,7 +366,11 @@ async def get_nordpool_data_for_date(
     except Exception as exc:
         logger.warning("Nordpool fetch for %s failed: %s", day, exc)
         return []
-    values = ((raw or {}).get("areas") or {}).get(price_area, {}).get("values", [])
+    values: list[dict[str, Any]] = (
+        cast("dict[str, dict[str, Any]]", (raw or {}).get("areas") or {})
+        .get(price_area, {})
+        .get("values", [])
+    )
     entries = [v for v in values if v["start"].astimezone(local_tz).date() == day]
     return _process_nordpool_data(entries, config) if entries else []
 
@@ -382,7 +388,7 @@ def forecast_value_to_spot_sek_kwh(model_value: float, config: dict[str, Any]) -
     With ``export_includes_spot`` false the observed export price carries no spot at all,
     so nothing can be inverted; the value is returned unchanged.
     """
-    pricing = config.get("pricing", {}) or {}
+    pricing: dict[str, Any] = config.get("pricing", {}) or {}
     if not bool(pricing.get("export_includes_spot", True)):
         return float(model_value)
     adders = (

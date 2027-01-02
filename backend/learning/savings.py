@@ -45,7 +45,7 @@ inventory term lives in its own function, applied by the publisher to one window
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -125,7 +125,10 @@ def cyclic_load_ids(config: Mapping[str, Any]) -> set[str]:
     """Device ids under which the recorder stores cyclic-load energy (enabled or not:
     a load disabled today may still have been recorded in the window)."""
     out: set[str] = set()
-    for item in config.get("cyclic_loads", []) or []:
+    for item in cast(
+        "list[dict[str, Any] | list[Any] | str | float | None]",
+        config.get("cyclic_loads", []) or [],
+    ):
         if isinstance(item, dict) and item.get("id"):
             out.add(str(item["id"]))  # type: ignore[reportUnknownArgumentType]
     return out

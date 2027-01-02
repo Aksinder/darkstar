@@ -395,8 +395,16 @@ class SpaBathingRuntime:
             if cached is None or cached[0] != key:
                 with path.open(encoding="utf-8") as f:
                     payload: Any = json.load(f)
-                meta: Any = payload.get("meta") if isinstance(payload, dict) else None
-                summary: Any = meta.get("spa_bathing") if isinstance(meta, dict) else None
+                meta: Any = (
+                    cast("dict[str, Any]", payload).get("meta")
+                    if isinstance(payload, dict)
+                    else None
+                )
+                summary: Any = (
+                    cast("dict[str, Any]", meta).get("spa_bathing")
+                    if isinstance(meta, dict)
+                    else None
+                )
                 cached = (
                     key,
                     cast("dict[str, Any]", summary) if isinstance(summary, dict) else None,

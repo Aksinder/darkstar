@@ -45,7 +45,7 @@ async def backfill_prices(days: int, config_path: str = "config.yaml") -> None:
     while current_date <= end_date:
         try:
             print(f"  Fetching {current_date}...")
-            data: dict[str, Any] = prices_client.fetch(
+            data: dict[str, Any] | None = cast("Any", prices_client).fetch(
                 end_date=current_date, areas=[price_area], resolution=resolution_minutes
             )
             if data and data.get("areas") and data["areas"].get(price_area):

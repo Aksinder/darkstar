@@ -488,7 +488,9 @@ class HAClient:
         """Keep a number entity's attributes from a state read (see cached_attributes)."""
         if not entity_id.startswith(("number.", "input_number.")):
             return
-        attributes = state.get("attributes") if isinstance(state, dict) else None
+        attributes = (
+            cast("dict[str, Any]", state).get("attributes") if isinstance(state, dict) else None
+        )
         if isinstance(attributes, dict):
             self._number_attributes[entity_id] = (time.monotonic(), attributes)
         else:
@@ -977,7 +979,7 @@ class ActionDispatcher:
         if not callable(getter):
             return value
         try:
-            attributes = getter(entity_id)
+            attributes = cast("Any", getter(entity_id))
         except Exception:
             return value
         if asyncio.iscoroutine(attributes):  # an all-async test double

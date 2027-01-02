@@ -31,7 +31,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
@@ -83,13 +83,13 @@ class PvIntradayConfig:
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> PvIntradayConfig:
-        raw = (config.get("forecasting") or {}).get("pv_intraday_correction")
+        raw = cast("dict[str, Any]", config.get("forecasting") or {}).get("pv_intraday_correction")
         if not isinstance(raw, dict):
             return cls()
         d = cls()
 
         def f(key: str, default: float) -> float:
-            v = raw.get(key, default)
+            v: Any = cast("dict[str, Any]", raw).get(key, default)
             try:
                 v = float(v)
             except (TypeError, ValueError):
@@ -99,7 +99,9 @@ class PvIntradayConfig:
         min_factor = max(0.0, f("min_factor", d.min_factor))
         max_factor = max(min_factor, f("max_factor", d.max_factor))
         return cls(
-            enabled=strict_bool(raw.get("enabled", d.enabled), default=d.enabled),
+            enabled=strict_bool(
+                cast("dict[str, Any]", raw).get("enabled", d.enabled), default=d.enabled
+            ),
             lookback_hours=max(0.25, f("lookback_hours", d.lookback_hours)),
             half_life_hours=max(0.0, f("half_life_hours", d.half_life_hours)),
             min_factor=min_factor,
@@ -365,11 +367,15 @@ async def load_pv_correction(
     try:
         from backend.learning.store import LearningStore
 
-        path = (config.get("learning") or {}).get("sqlite_path", "data/planner_learning.db")
+        path = cast("dict[str, Any]", config.get("learning") or {}).get(
+            "sqlite_path", "data/planner_learning.db"
+        )
         if not Path(path).is_file():
             # Never let a read create an empty DB (tests, fresh installs).
             return PvCorrection(half_life_hours=cfg.half_life_hours, reason="no_db")
-        version = (config.get("forecasting") or {}).get("active_forecast_version", "aurora")
+        version = cast("dict[str, Any]", config.get("forecasting") or {}).get(
+            "active_forecast_version", "aurora"
+        )
         day_start, _ = local_day_bounds(now, tz)
         store = LearningStore(path, tz)
         try:

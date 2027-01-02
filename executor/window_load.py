@@ -28,7 +28,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytz
 
@@ -309,18 +309,22 @@ class WindowLoadRuntime:
         if not isinstance(state, Mapping):
             return None, False
         try:
-            temp = float(state.get("state"))  # type: ignore[arg-type]
+            temp = float(cast("Any", state).get("state"))  # type: ignore[arg-type]
         except (TypeError, ValueError):
             return None, False
         if not math.isfinite(temp):
             return None, False
-        attrs = state.get("attributes")
-        unit = str(attrs.get("unit_of_measurement") or "") if isinstance(attrs, Mapping) else ""
+        attrs = cast("Any", state).get("attributes")
+        unit = (
+            str(cast("Any", attrs).get("unit_of_measurement") or "")
+            if isinstance(attrs, Mapping)
+            else ""
+        )
         if unit.strip().upper().lstrip("°").strip() in ("F", "℉"):
             temp = (temp - 32.0) * 5.0 / 9.0
         if not TEMP_PLAUSIBLE_C[0] <= temp <= TEMP_PLAUSIBLE_C[1]:
             return None, False
-        stamp = reading_timestamp(state)
+        stamp = reading_timestamp(cast("Any", state))
         if stamp is None:
             return None, False  # freshness cannot be shown, so it is not assumed
         return temp, now_ts - stamp.timestamp() <= load.temp_max_age_minutes * 60.0
@@ -400,11 +404,13 @@ class WindowLoadRuntime:
             return
         if not isinstance(status, Mapping):
             return
-        stamp = reading_timestamp(status)
+        stamp = reading_timestamp(cast("Any", status))
         if stamp is None or not 0 <= now_ts - stamp.timestamp() <= RULE_STATE_RESTORE_MAX_AGE_S:
             return
-        attrs = status.get("attributes")
-        restored = rule_state_from_attributes(attrs if isinstance(attrs, Mapping) else None)
+        attrs = cast("Any", status).get("attributes")
+        restored = rule_state_from_attributes(
+            cast("Mapping[str, Any]", attrs) if isinstance(attrs, Mapping) else None
+        )
         if restored is not None and restored != RuleState():
             self._rule_state[load.id] = restored
             logger.info("Window load %s: price-rule state restored: %s", load.id, restored)

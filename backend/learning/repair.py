@@ -34,7 +34,7 @@ import asyncio
 import json
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 
@@ -281,7 +281,10 @@ async def repair_observations(
     # that kept them in base load would count them twice.
     cyclic_sensors = [
         str(c.get("power_sensor") or c.get("sensor"))
-        for c in config.get("cyclic_loads", []) or []
+        for c in cast(
+            "list[dict[str, Any] | list[Any] | str | float | None]",
+            config.get("cyclic_loads", []) or [],
+        )
         if isinstance(c, dict)
         and c.get("enabled", True)
         and (c.get("power_sensor") or c.get("sensor"))
@@ -330,7 +333,11 @@ async def repair_observations(
     existing: dict[datetime, tuple[float, float]] = {}
     for r in rows:
         try:
-            ts = pd.to_datetime(r["slot_start"]).astimezone(UTC).to_pydatetime()
+            ts = (
+                cast("pd.Timestamp", pd.to_datetime(r["slot_start"]))
+                .astimezone(UTC)
+                .to_pydatetime()
+            )
             existing[ts] = (float(r.get("load_kwh") or 0.0), float(r.get("pv_kwh") or 0.0))
         except Exception:
             continue

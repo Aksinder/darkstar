@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import lightgbm as lgb
 import pandas as pd
@@ -192,7 +192,9 @@ def pv_model_weather_source(models_dir: str = "data/ml/models") -> str | None:
             continue
         if not isinstance(stored, dict):
             continue
-        return str(stored.get("weather_source") or PV_WEATHER_SOURCE_FORECAST)
+        return str(
+            cast("dict[str, Any]", stored).get("weather_source") or PV_WEATHER_SOURCE_FORECAST
+        )
     return None
 
 

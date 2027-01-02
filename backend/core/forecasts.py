@@ -760,7 +760,7 @@ async def build_db_forecast_for_slots(
                     "No exact forecast match for %s, using fallback from %s", ts, fallback_ts
                 )
                 load = float(fallback_rec["final"]["load_kwh"])
-                prob_data = fallback_rec.get("probabilistic", {}) or {}
+                prob_data: dict[str, Any] = fallback_rec.get("probabilistic", {}) or {}
                 load_p10 = prob_data.get("load_p10")
                 load_p90 = prob_data.get("load_p90")
             # PV must never repeat the last stored slot (midday PV carried into the

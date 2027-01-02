@@ -9,7 +9,7 @@ import logging
 import math
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
@@ -28,6 +28,9 @@ from .types import (
     WaterHeaterInput,
     planned_slot_hours,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +57,7 @@ def _parse_load_groups(config: dict[str, Any]) -> list[LoadGroup]:
         logger.warning("load_groups is not a list — ignoring")
         return []
     groups: list[LoadGroup] = []
-    for entry in cast("list[dict[str, Any]]", raw):
+    for entry in cast("list[dict[str, Any] | list[Any] | str | float | None]", raw):
         if not isinstance(entry, dict):
             continue
         gid = str(entry.get("id") or "").strip()
@@ -62,7 +65,9 @@ def _parse_load_groups(config: dict[str, Any]) -> list[LoadGroup]:
             cap = float(entry.get("max_power_kw") or 0.0)
         except (TypeError, ValueError):
             cap = 0.0
-        members = [str(m) for m in (entry.get("members") or []) if str(m).strip()]
+        members = [
+            str(m) for m in cast("Iterable[Any]", entry.get("members") or []) if str(m).strip()
+        ]
         if not gid or cap <= 0.0 or not members:
             logger.warning(
                 "load_group %r skipped (needs id, max_power_kw > 0 and members)",
@@ -70,18 +75,22 @@ def _parse_load_groups(config: dict[str, Any]) -> list[LoadGroup]:
             )
             continue
         groups.append(LoadGroup(id=gid, max_power_kw=cap, members=members))
-        logger.info(
-            "Load group %s: %.2f kW shared by %s", gid, cap, ", ".join(members)
-        )
+        logger.info("Load group %s: %.2f kW shared by %s", gid, cap, ", ".join(members))
     return groups
 
 
 # Phase names accepted in per-device phase_map lists -> the learned profile's keys.
 # Same vocabulary as the load balancer (a/b/c = L1/L2/L3 on this site).
 _PHASE_KEYS = {
-    "a": "A", "b": "B", "c": "C",
-    "l1": "A", "l2": "B", "l3": "C",
-    "1": "A", "2": "B", "3": "C",
+    "a": "A",
+    "b": "B",
+    "c": "C",
+    "l1": "A",
+    "l2": "B",
+    "l3": "C",
+    "1": "A",
+    "2": "B",
+    "3": "C",
 }
 
 
@@ -107,13 +116,13 @@ def ev_surplus_phase_maps(config: dict[str, Any]) -> dict[str, Any]:
     """``{charger_id: phase_map}`` from executor.ev_surplus.chargers[] — the servo's
     existing per-charger wiring, the fallback when an ev_chargers[] entry has none."""
     ex: Any = config.get("executor")
-    evs: Any = ex.get("ev_surplus") if isinstance(ex, dict) else None
-    raw: Any = evs.get("chargers") if isinstance(evs, dict) else None
+    evs: Any = cast("dict[str, Any]", ex).get("ev_surplus") if isinstance(ex, dict) else None
+    raw: Any = cast("dict[str, Any]", evs).get("chargers") if isinstance(evs, dict) else None
     if not isinstance(raw, list):
         return {}
     return {
         str(c.get("id")): c.get("phase_map")
-        for c in cast("list[Any]", raw)
+        for c in cast("list[dict[str, Any] | list[Any] | str | float | None]", raw)
         if isinstance(c, dict) and c.get("id") and c.get("phase_map")
     }
 
@@ -147,7 +156,7 @@ def cyclic_loads_as_heater_specs(
     for raw in cyclic_loads_config or []:
         if not isinstance(raw, dict):
             continue
-        spec = dict(cast("dict[str, Any]", raw))
+        spec = dict(raw)
         # Copy only PRESENT values: setdefault would not rescue a key that exists
         # holding None, and float(None) is a crash rather than a default.
         if spec.get("max_hours_between") is not None:
@@ -862,7 +871,7 @@ def build_load_priorities(
     if not bool(cfg.get("enabled", False)):
         return False, {}
 
-    tiers_cfg: dict[str, Any] = cfg.get("tiers", {}) or {}
+    tiers_cfg: dict[Any, Any] = cfg.get("tiers", {}) or {}
     loads_cfg: dict[str, Any] = cfg.get("loads", {}) or {}
     rank_step = float(cfg.get("rank_step_sek_per_kwh", 0.001))
     # Stable tier ordering (0 = first declared = most important) for metadata.
@@ -917,16 +926,12 @@ def build_load_priorities(
             rank_epsilon_sek_per_kwh=-rank * rank_step,
             dynamic_percentile=dynamic_percentile,
             dynamic_window_hours=_wtp_window_hours(spec, tier, load_id),
-            may_skip_day=bool(
-                spec.get("may_skip_day", tier.get("may_skip_day", False))
-            ),
+            may_skip_day=bool(spec.get("may_skip_day", tier.get("may_skip_day", False))),
         )
     return True, priorities
 
 
-def _wtp_window_hours(
-    spec: dict[str, Any], tier: dict[str, Any], load_id: str
-) -> float | None:
+def _wtp_window_hours(spec: dict[str, Any], tier: dict[str, Any], load_id: str) -> float | None:
     """Per-load override for the dynamic-WTP window length, in hours."""
     raw: Any = spec.get("wtp_window_hours", tier.get("wtp_window_hours"))
     if raw is None:
@@ -936,13 +941,15 @@ def _wtp_window_hours(
     except (TypeError, ValueError):
         logger.warning(
             "load_priority: load %s wtp_window_hours=%r not a number - ignoring",
-            load_id, raw,
+            load_id,
+            raw,
         )
         return None
     if hours <= 0:
         logger.warning(
             "load_priority: load %s wtp_window_hours=%r must be > 0 - ignoring",
-            load_id, raw,
+            load_id,
+            raw,
         )
         return None
     return hours
@@ -1221,7 +1228,9 @@ def config_to_kepler_config(
         # rule: wear never below 0.45 SEK/kWh).
         wear_cost_sek_per_kwh=max(
             float(
-                (planner_config.get("battery_economics", {}) or {}).get("battery_cycle_cost_kwh")
+                cast("dict[str, Any]", planner_config.get("battery_economics", {}) or {}).get(
+                    "battery_cycle_cost_kwh"
+                )
                 or 0.0
             ),
             get_val("wear_cost_sek_per_kwh", 0.0),
@@ -1265,16 +1274,27 @@ def config_to_kepler_config(
         # 2026-08-26 replay sweep on five real failing instances measured
         # mip_heuristic_effort/mip_detect_symmetry/presolve as pure noise.
         solver_time_limit_s=float(
-            (planner_config.get("kepler", {}).get("solver") or {}).get("time_limit_s", 0.0) or 0.0
+            cast("dict[str, Any]", planner_config.get("kepler", {}).get("solver") or {}).get(
+                "time_limit_s", 0.0
+            )
+            or 0.0
         ),
         solver_gap_rel=float(
-            (planner_config.get("kepler", {}).get("solver") or {}).get("gap_rel", 0.0) or 0.0
+            cast("dict[str, Any]", planner_config.get("kepler", {}).get("solver") or {}).get(
+                "gap_rel", 0.0
+            )
+            or 0.0
         ),
         solver_highs_options=(
-            (planner_config.get("kepler", {}).get("solver") or {}).get("highs_options") or None
+            cast("dict[str, Any]", planner_config.get("kepler", {}).get("solver") or {}).get(
+                "highs_options"
+            )
+            or None
         ),
         solver_dump_all_instances=_non_negative_int(
-            (planner_config.get("kepler", {}).get("solver") or {}).get("dump_all_instances")
+            cast("dict[str, Any]", planner_config.get("kepler", {}).get("solver") or {}).get(
+                "dump_all_instances"
+            )
         ),
         export_threshold_sek_per_kwh=get_val("export_threshold_sek_per_kwh", 0.0),
         # Per-device water heater inputs
@@ -1363,7 +1383,7 @@ def config_to_kepler_config(
     # Deferrable household loads (dishwasher, washing machine, ...).
     # Only pending runs are scheduled; the master toggle lives in the pipeline
     # (default off), so absent state/config means nothing changes.
-    loads_cfg = planner_config.get("deferrable_loads", []) or []
+    loads_cfg: list[dict[str, Any]] = planner_config.get("deferrable_loads", []) or []
     if loads_cfg:
         # Phase 3 control: fall back to learned device->phase mappings for any load
         # without an explicit config phase, so the deferrable phase penalty balances
@@ -1377,7 +1397,7 @@ def config_to_kepler_config(
         kepler_cfg.deferrable_loads = build_deferrable_load_inputs(
             loads_cfg, deferrable_load_states, slots, learned_phases
         )
-    defl_settings = planner_config.get("deferrable_load_settings", {}) or {}
+    defl_settings: dict[str, Any] = planner_config.get("deferrable_load_settings", {}) or {}
     kepler_cfg.deferrable_soft_deadline_penalty_sek = float(
         defl_settings.get("soft_deadline_penalty_sek", 30.0)
     )
@@ -1407,9 +1427,17 @@ def config_to_kepler_config(
     # Reuse the site's existing line voltage: load_balancing first (the fuse guard's
     # own amps<->W conversion), then system.grid; 230 V when neither is set.
     _lb_cfg: Any = planner_config.get("load_balancing") or {}
-    _grid_cfg: Any = (system.get("grid") if isinstance(system, dict) else None) or {}
-    _volt_raw: Any = (_lb_cfg.get("nominal_voltage_v") if isinstance(_lb_cfg, dict) else None) or (
-        _grid_cfg.get("nominal_voltage_v") if isinstance(_grid_cfg, dict) else None
+    _grid_cfg: Any = (
+        cast("dict[str, Any]", system).get("grid") if isinstance(system, dict) else None
+    ) or {}
+    _volt_raw: Any = (
+        cast("dict[str, Any]", _lb_cfg).get("nominal_voltage_v")
+        if isinstance(_lb_cfg, dict)
+        else None
+    ) or (
+        cast("dict[str, Any]", _grid_cfg).get("nominal_voltage_v")
+        if isinstance(_grid_cfg, dict)
+        else None
     )
     try:
         _volt = float(_volt_raw) if _volt_raw is not None else 230.0

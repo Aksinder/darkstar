@@ -32,7 +32,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from planner.errors import PlannerError, PlannerErrorCode
 from planner.plan_validator import PlanValidation, validate_plan
@@ -67,9 +67,9 @@ class PlanGuardSettings:
 
 def settings_from_config(config: dict[str, Any]) -> PlanGuardSettings:
     """Read ``kepler.fallback`` / ``kepler.plan_validator`` (defaults: off / log)."""
-    kepler = config.get("kepler") or {}
-    fb = kepler.get("fallback") or {}
-    pv = kepler.get("plan_validator") or {}
+    kepler = cast("dict[str, Any]", config.get("kepler") or {})
+    fb = cast("dict[str, Any]", kepler.get("fallback") or {})
+    pv = cast("dict[str, Any]", kepler.get("plan_validator") or {})
     mode = str(pv.get("mode", "log") or "log").strip().lower()
     if mode not in VALIDATOR_MODES:
         logger.warning("kepler.plan_validator.mode %r unknown — using 'log'", mode)
@@ -94,7 +94,7 @@ def read_last_plan(schedule_path: Path, now: datetime | None = None) -> tuple[fl
     """
     try:
         with schedule_path.open(encoding="utf-8") as f:
-            meta = (json.load(f) or {}).get("meta") or {}
+            meta: dict[str, Any] = cast("dict[str, Any]", json.load(f) or {}).get("meta") or {}
         planned = datetime.fromisoformat(str(meta["planned_at"]))
     except Exception:
         return None, "none"

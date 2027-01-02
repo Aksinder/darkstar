@@ -42,7 +42,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .load_balancer import (
     BATTERY_PHASES,
@@ -302,10 +302,10 @@ async def read_phase_samples(
         if not isinstance(state, dict):
             continue
         try:
-            value = float(state.get("state"))  # pyright: ignore[reportArgumentType]
+            value = float(cast("dict[str, Any]", state).get("state"))  # pyright: ignore[reportArgumentType]
         except (TypeError, ValueError):
             continue
-        ts = reading_timestamp(state)
+        ts = reading_timestamp(cast("dict[str, Any]", state))
         if not math.isfinite(value) or ts is None:
             continue
         currents[phase] = abs(value)

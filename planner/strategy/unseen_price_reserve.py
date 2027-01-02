@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -242,8 +242,8 @@ def build_unseen_slots(
     for ts in in_window:
         if ts not in win.index:
             continue
-        load = float(win.at[ts, "load_forecast_kwh"])
-        pv = float(win.at[ts, "pv_forecast_kwh"])
+        load = float(cast("Any", win.at[ts, "load_forecast_kwh"]))
+        pv = float(cast("Any", win.at[ts, "pv_forecast_kwh"]))
         imp, exp = prices[ts]
         slots.append(
             UnseenSlot(

@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
@@ -112,7 +112,11 @@ def forecasting_switch(config: dict[str, Any] | None, key: str, default: bool = 
     Accepts real booleans and the usual spellings (false/off/no/0, true/on/yes/1).
     """
     forecasting_cfg: Any = (config or {}).get("forecasting")
-    raw: Any = forecasting_cfg.get(key) if isinstance(forecasting_cfg, dict) else None
+    raw: Any = (
+        cast("dict[str, Any]", forecasting_cfg).get(key)
+        if isinstance(forecasting_cfg, dict)
+        else None
+    )
     if isinstance(raw, bool):
         return raw
     if isinstance(raw, int | float):
@@ -144,9 +148,9 @@ def parse_flags(raw: Any) -> dict[str, Any] | None:
         except ValueError:
             return None
     if isinstance(flags, dict):
-        return {str(k): v for k, v in flags.items()}
+        return {str(k): v for k, v in cast("dict[Any, Any]", flags).items()}
     if isinstance(flags, list):
-        return {str(item): True for item in flags if isinstance(item, str)}
+        return {str(item): True for item in cast("list[Any]", flags) if isinstance(item, str)}
     return {}
 
 
@@ -220,7 +224,7 @@ def device_states(raw: Any, token: str) -> dict[str, str]:
     if not _fired(value):
         return {}
     if isinstance(value, dict):
-        return {str(device): str(state) for device, state in value.items()}
+        return {str(device): str(state) for device, state in cast("dict[Any, Any]", value).items()}
     return {"?": "unknown"}
 
 
@@ -234,7 +238,9 @@ def device_flag_masks(df: pd.DataFrame, token: str) -> tuple[pd.Series, dict[str
     kept: dict[str, int] = {}
     if "quality_flags" not in df.columns or df.empty:
         return drop, kept
-    states = df["quality_flags"].map(lambda raw: device_states(raw, token))
+    states: pd.Series[Any] = df["quality_flags"].map(
+        lambda raw: cast("Any", device_states(raw, token))
+    )
     flagged = states.map(bool)
     if not flagged.any():
         return drop, kept
@@ -247,7 +253,7 @@ def device_flag_masks(df: pd.DataFrame, token: str) -> tuple[pd.Series, dict[str
     order = when.sort_values(kind="stable").index
     devices = sorted({device for row in states[flagged] for device in row})
     for device in devices:
-        state = states.loc[order].map(lambda row, d=device: row.get(d))
+        state: pd.Series[Any] = states.loc[order].map(lambda row, d=device: cast("Any", row).get(d))
         unavailable = state == OFFLINE_STATE
         offline = pd.Series(False, index=order)
         if unavailable.any():

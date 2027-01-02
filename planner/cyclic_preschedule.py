@@ -37,6 +37,8 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from executor.window_price import PriceRules, RuleState
 
 
@@ -81,7 +83,7 @@ def _hour_key(dt: datetime) -> datetime:
     return dt.replace(minute=0, second=0, microsecond=0)
 
 
-def _bucket_date(dt: datetime, defer_hours: float):
+def _bucket_date(dt: datetime, defer_hours: float) -> date:
     d = dt.date()
     if defer_hours > 0 and dt.hour < defer_hours:
         d = d - timedelta(days=1)
@@ -114,7 +116,7 @@ def preschedule_cyclic_loads(
         h: sum(slots[i].import_price_sek_kwh for i in idx) / len(idx)
         for h, idx in hour_slots.items()
     }
-    buckets: dict[object, list[datetime]] = defaultdict(list)
+    buckets: dict[date, list[datetime]] = defaultdict(list)
     for h in hours:
         buckets[_bucket_date(h, defer_up_to_hours)].append(h)
     bucket_keys = sorted(buckets)
@@ -147,10 +149,7 @@ def preschedule_cyclic_loads(
                         # the open stretch from prev to h (or to the bucket's end)
                         end = h if h is not None else bhours[-1] + timedelta(hours=1)
                         if prev is not None and (end - prev) > gap:
-                            window = [
-                                x for x in bhours
-                                if prev < x < end and x not in picked
-                            ]
+                            window = [x for x in bhours if prev < x < end and x not in picked]
                             if window:
                                 picked.append(min(window, key=lambda x: hour_price[x]))
                                 violated = True
@@ -163,9 +162,7 @@ def preschedule_cyclic_loads(
             if picked:
                 last_on = max(picked)
 
-        out[spec.id] = {
-            i: spec.power_kw for h in chosen for i in hour_slots[h]
-        }
+        out[spec.id] = {i: spec.power_kw for h in chosen for i in hour_slots[h]}
     return out
 
 

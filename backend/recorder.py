@@ -4,7 +4,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import pytz
@@ -813,7 +813,10 @@ async def _record_observation(
     # their consumption back as fixed solver load, and a base-load forecast that
     # still contains it would count them twice.
     cyclic_kwh = 0.0
-    for cyclic in config.get("cyclic_loads", []) or []:
+    for cyclic in cast(
+        "list[dict[str, Any] | list[Any] | str | float | None]",
+        config.get("cyclic_loads", []) or [],
+    ):
         if not isinstance(cyclic, dict) or not cyclic.get("enabled", True):
             continue
         sensor = cyclic.get("power_sensor") or cyclic.get("sensor")
@@ -1113,7 +1116,9 @@ async def _record_observation(
     # Counters whose delta covered more than this slot (recorder gap): the energy
     # columns hold this slot's uniform share; the flag keeps the whole span.
     _multi_slot: Any = getattr(state_store, "multi_slot_deltas", None)
-    multi_slot: dict[str, Any] = dict(_multi_slot) if isinstance(_multi_slot, dict) else {}
+    multi_slot: dict[str, Any] = (
+        dict(cast("dict[str, Any]", _multi_slot)) if isinstance(_multi_slot, dict) else {}
+    )
 
     if (
         load_rescued

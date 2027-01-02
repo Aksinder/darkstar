@@ -111,10 +111,12 @@ async def _apply_ev_owner_levers(
         live_floor_soc,
     )
 
-    chargers = getattr(kepler_config, "ev_chargers", None) or []
+    chargers: list[Any] = getattr(kepler_config, "ev_chargers", None) or []
     if not chargers:
         return
-    surplus_cfg = (active_config.get("executor", {}) or {}).get("ev_surplus", {}) or {}
+    surplus_cfg: dict[str, Any] = (
+        cast("dict[str, Any]", active_config.get("executor", {}) or {}).get("ev_surplus", {}) or {}
+    )
 
     # --- priority select -> ladder re-weighting -------------------------------
     prio_entity = surplus_cfg.get("priority_entity")
@@ -126,7 +128,7 @@ async def _apply_ev_owner_levers(
             logger.info("%s (select=%s)", note, mode)
 
     # --- owner minimum level -> guarantee band --------------------------------
-    for c in surplus_cfg.get("chargers", []) or []:
+    for c in cast("list[dict[str, Any]]", surplus_cfg.get("chargers", []) or []):
         floor_entity = c.get("floor_soc_entity")
         if not floor_entity:
             continue
@@ -137,17 +139,15 @@ async def _apply_ev_owner_levers(
             logger.info("%s", note)
 
     # --- one-off departures -> urgent-band extension --------------------------
-    slots = getattr(kepler_input, "slots", None) or []
+    slots: list[Any] = getattr(kepler_input, "slots", None) or []
     if not slots:
         return
-    horizon_hours = (
-        slots[-1].end_time - slots[0].start_time
-    ).total_seconds() / 3600.0
+    horizon_hours = (slots[-1].end_time - slots[0].start_time).total_seconds() / 3600.0
     now_ts = slots[0].start_time.timestamp()
     dep_cfg: dict[str, Any] = active_config.get("ev_departure_target", {}) or {}
     dep_penalty = float(dep_cfg.get("shortfall_penalty_sek_per_kwh", 0.0) or 0.0)
     dep_target_on = bool(dep_cfg.get("enabled", False)) and dep_penalty > 0.0
-    for c in surplus_cfg.get("chargers", []) or []:
+    for c in cast("list[dict[str, Any]]", surplus_cfg.get("chargers", []) or []):
         dep_entity = c.get("departure_entity")
         # Trip target: explicit departure_target_entity if wired, else the car's
         # own charge limit (owner decision 2026-08-27 — number.*_charge_limit is
@@ -156,7 +156,7 @@ async def _apply_ev_owner_levers(
         if not dep_entity or not tgt_entity:
             continue
         dep_state = await get_ha_entity_state(str(dep_entity))
-        dep_ts = ((dep_state or {}).get("attributes") or {}).get("timestamp")
+        dep_ts = cast("dict[str, Any]", (dep_state or {}).get("attributes") or {}).get("timestamp")
         target = await get_ha_sensor_float(str(tgt_entity))
         hours = (float(dep_ts) - now_ts) / 3600.0 if dep_ts is not None else None
         for note in apply_departure_target(
@@ -194,7 +194,7 @@ def _load_hot_water_states(
     try:
         with Path(path).open() as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
+        return cast("dict[str, dict[str, Any]]", data) if isinstance(data, dict) else {}
     except Exception:
         return {}
 
@@ -258,14 +258,16 @@ async def _apply_unseen_price_reserve(
     window_start = pd.Timestamp(price_horizon_end)
     window_end = window_start + pd.Timedelta(hours=window_hours)
     db_path = str(
-        (active_config.get("learning", {}) or {}).get("sqlite_path", "data/planner_learning.db")
+        cast("dict[str, Any]", active_config.get("learning", {}) or {}).get(
+            "sqlite_path", "data/planner_learning.db"
+        )
     )
     prices = await asyncio.to_thread(
         load_unseen_prices, active_config, db_path, window_start, window_end
     )
     slot_hours = (fine_slots[0].end_time - fine_slots[0].start_time).total_seconds() / 3600.0
     if full_forecast_df is not None and len(full_forecast_df.index) > 1:
-        step = pd.Series(full_forecast_df.index).diff().dropna().median()
+        step: Any = cast("Any", pd.Series(full_forecast_df.index).diff().dropna().median())
         slot_hours = float(step.total_seconds()) / 3600.0 or slot_hours
     unseen, why = build_unseen_slots(
         prices,
@@ -348,14 +350,16 @@ def _apply_water_shortfall_gate(
         # still free to heat on a very cheap hour or on surplus, and when the tank really
         # is full the element simply takes nothing. The floor returns by itself the moment
         # the tank accepts energy again, because the saturation clock resets.
-        tank_state = cast("dict[str, Any]", states.get(h.id) or {})
+        tank_state = states.get(h.id) or {}
         sat_min = float(tank_state.get("saturated_min", 0.0) or 0.0)
         sat_after = float(raw.get("saturated_after_min", 10.0))
         if sat_min >= sat_after > 0 and h.min_kwh_per_day > 0:
             logger.info(
                 "Water floor %s: STRUCK (%.0f kWh -> 0) — powered but idle for %.0f min, "
                 "thermostat satisfied, nothing to fill. Opportunistic heating unaffected.",
-                h.id, h.min_kwh_per_day, sat_min,
+                h.id,
+                h.min_kwh_per_day,
+                sat_min,
             )
             h.min_kwh_per_day = 0.0
             continue
@@ -418,9 +422,7 @@ def _apply_water_shortfall_gate(
                     # A tank that reports no usable span is a typo (t_max <= t_cold), not
                     # a full tank. Reading it as "holds nothing, so promise nothing" would
                     # let one bad character silently delete the floor. Keep the floor.
-                    raise ValueError(
-                        f"unusable tank geometry: capacity {capacity:.3f} kWh"
-                    )
+                    raise ValueError(f"unusable tank geometry: capacity {capacity:.3f} kWh")
                 headroom = max(0.0, capacity - float(stored_kwh))
             except Exception:
                 # Loud, not silent: a swallowed error here would leave the old
@@ -435,8 +437,13 @@ def _apply_water_shortfall_gate(
                         "Water floor %s: CAPPED %.2f -> %.2f kWh gross (%.2f headroom + "
                         "%.2f already heated today) — tank holds %.2f of %.2f kWh. "
                         "Opportunistic heating unaffected.",
-                        h.id, h.min_kwh_per_day, gross, headroom, heated,
-                        float(stored_kwh), capacity,
+                        h.id,
+                        h.min_kwh_per_day,
+                        gross,
+                        headroom,
+                        heated,
+                        float(stored_kwh),
+                        capacity,
                     )
                     h.min_kwh_per_day = gross
 
@@ -491,14 +498,16 @@ def _apply_water_shortfall_gate(
                 logger.info(
                     "Water floor %s: DEFERRED %.2f kWh to the next day-bucket (%s). "
                     "Later buckets and opportunistic heating unaffected.",
-                    h.id, residual, decision.reason,
+                    h.id,
+                    residual,
+                    decision.reason,
                 )
                 # GROSS, like min_kwh_per_day: kepler subtracts heated_today itself.
                 h.first_bucket_min_kwh = min(heated_d, h.min_kwh_per_day)
             elif residual > 0:
                 logger.info("Water floor %s: not deferred (%s)", h.id, decision.reason)
 
-        gate_raw = raw.get("shortfall_gate") or {}
+        gate_raw = cast("dict[str, Any]", raw.get("shortfall_gate") or {})
         if not gate_raw.get("enabled", False):
             continue
         cfg = ShortfallConfig(
@@ -559,7 +568,10 @@ def _apply_water_shortfall_gate(
         if new_floor != h.min_kwh_per_day:
             logger.info(
                 "Water shortfall gate %s: floor %.2f -> %.2f kWh (%s)",
-                h.id, h.min_kwh_per_day, new_floor, reason,
+                h.id,
+                h.min_kwh_per_day,
+                new_floor,
+                reason,
             )
             h.min_kwh_per_day = new_floor
         else:
@@ -594,7 +606,9 @@ def _calculate_excess_pv_flags(
     # exactly the tail slots where surplus decisions matter least but binaries
     # are created anyway. Uniform grids are unchanged.
     water_daily_kwh = sum(wh.min_kwh_per_day for wh in water_heaters if wh.power_kw > 0)
-    ev_power_kw = sum(ev.max_power_kw for ev in ev_chargers if ev.plugged_in and ev.max_power_kw > 0)
+    ev_power_kw = sum(
+        ev.max_power_kw for ev in ev_chargers if ev.plugged_in and ev.max_power_kw > 0
+    )
 
     flags: list[bool] = []
     for t in range(T):
@@ -675,9 +689,7 @@ def calculate_ev_deadline(
     # servo's next_recurring_deadline_ts, so a config typo can never make the two layers
     # disagree (planner filling weekend mornings the servo would never floor).
     _day_names = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-    wanted = {
-        str(d).lower()[:3] for d in (allowed_days or []) if str(d).lower()[:3] in _day_names
-    }
+    wanted = {str(d).lower()[:3] for d in (allowed_days or []) if str(d).lower()[:3] in _day_names}
     if allowed_days and not wanted:
         logger.warning(f"No valid departure_days in {allowed_days!r} - deadline disabled")
         return None
@@ -739,7 +751,9 @@ def merge_cyclic_into_schedule(
     """
     merged: list[dict[str, float]] = []
     for pos, base in enumerate(water_heaters):
-        entry: dict[str, float] = dict(base) if isinstance(base, dict) else {}
+        entry: dict[str, float] = (
+            dict(cast("dict[str, Any]", base)) if isinstance(base, dict) else {}
+        )
         for load_id, by_slot in cyclic_plan.items():
             entry[load_id] = float(by_slot.get(pos, 0.0))
         merged.append(entry)
@@ -993,7 +1007,7 @@ class PlannerPipeline:
         by_id: dict[str, dict[str, Any]] = {
             str(st.get("id")): st for st in (states or []) if st.get("id")
         }
-        raw = cast("list[dict[str, Any]]", config.get("cyclic_loads", []) or [])
+        raw = cast("list[dict[str, Any] | str | None]", config.get("cyclic_loads", []) or [])
         specs: list[CyclicSpec] = []
         # mode: window loads (room heaters) — fixed load inside their windows, no
         # daily need to place. See planner/cyclic_preschedule.py:window_slot_kw.
@@ -1310,7 +1324,7 @@ class PlannerPipeline:
         # directions (turning it off at home ends vacation even if the config flag
         # was left true — a stale flag once suppressed comfort heating for half a
         # day after homecoming); the config flag only matters with no entity.
-        _vac_cfg = water_cfg.get("vacation_mode", {}) or {}
+        _vac_cfg = cast("dict[str, Any]", water_cfg.get("vacation_mode", {}) or {})
         _input_sensors_cfg = cast("dict[str, Any]", active_config.get("input_sensors") or {})
         vacation_enabled = resolve_vacation_enabled(
             _vac_cfg.get("enabled", False),
@@ -1353,7 +1367,8 @@ class PlannerPipeline:
                     s_index_cfg = {**s_index_cfg, "risk_appetite": _eff_risk}
                     logger.info(
                         "Vacation: risk_appetite %d -> %d (smaller safety floor while away)",
-                        _base_risk, _eff_risk,
+                        _base_risk,
+                        _eff_risk,
                     )
             # ...but risk_appetite is INERT whenever the cap binds, which is most of the
             # time. calculate_safety_floor ends with
@@ -1383,7 +1398,8 @@ class PlannerPipeline:
                     logger.info(
                         "Vacation: max_safety_buffer_percent %.0f -> %.0f "
                         "(floor cap = min_soc + this; the lever that actually moves it)",
-                        _base_cap, _eff_cap,
+                        _base_cap,
+                        _eff_cap,
                     )
             base_factor = float(s_index_cfg.get("base_factor", 1.05))
 
@@ -1635,17 +1651,16 @@ class PlannerPipeline:
 
         cyclic_phases: dict[str, list[str]] = {
             str(c.get("id")): normalize_phase_map(c.get("phase_map"), str(c.get("id")))
-            for c in cast("list[Any]", active_config.get("cyclic_loads", []) or [])
+            for c in cast(
+                "list[dict[str, Any] | str | None]", active_config.get("cyclic_loads", []) or []
+            )
             if isinstance(c, dict) and c.get("id")
         }
         book_cyclic_fixed_load(kepler_input.slots, cyclic_plan, cyclic_phases)
         if cyclic_plan:
             logger.info(
                 "Cyclic loads pre-scheduled (fixed load, outside the MILP): %s",
-                ", ".join(
-                    f"{lid} {len(by_slot)} slots"
-                    for lid, by_slot in cyclic_plan.items()
-                ),
+                ", ".join(f"{lid} {len(by_slot)} slots" for lid, by_slot in cyclic_plan.items()),
             )
         # Deferrable household loads: pass through any pending-run state gathered
         # from HA (id, pending, learned duration/energy). Absent => nothing
@@ -1679,9 +1694,9 @@ class PlannerPipeline:
                 logger.info(
                     "Coarse tail: %d slots -> %d variables (%.0f h look-ahead kept, "
                     "fine for the first %.0f h)",
-                    len(fine_slots), len(coarse_slots),
-                    (fine_slots[-1].end_time - fine_slots[0].start_time).total_seconds()
-                    / 3600.0,
+                    len(fine_slots),
+                    len(coarse_slots),
+                    (fine_slots[-1].end_time - fine_slots[0].start_time).total_seconds() / 3600.0,
                     fine_hours,
                 )
                 kepler_input = replace(kepler_input, slots=coarse_slots)
@@ -1833,7 +1848,7 @@ class PlannerPipeline:
             # Strip with an EMPTY LIST, never None: dict.get's default only applies when
             # the key is absent, so an explicit None would flow into the adapter's bucket
             # comprehension and TypeError every planner run for the whole vacation.
-            solver_ev_cfg = (
+            solver_ev_cfg: list[dict[str, Any]] = (
                 [{**e, "penalty_levels": []} for e in ev_chargers_cfg]
                 if vacation_enabled
                 else ev_chargers_cfg
@@ -2080,13 +2095,12 @@ class PlannerPipeline:
         if vacation_enabled and mode == "full":
             _vac_floor = _vac_strategy.get("export_floor_soc_percent")
             if _vac_floor is not None and kepler_config.export_floor_soc_percent is not None:
-                _new_floor = min(
-                    float(kepler_config.export_floor_soc_percent), float(_vac_floor)
-                )
+                _new_floor = min(float(kepler_config.export_floor_soc_percent), float(_vac_floor))
                 if _new_floor < kepler_config.export_floor_soc_percent:
                     logger.info(
                         "Vacation: export floor %.0f%% -> %.0f%% (away pack may sell deeper)",
-                        kepler_config.export_floor_soc_percent, _new_floor,
+                        kepler_config.export_floor_soc_percent,
+                        _new_floor,
                     )
                     kepler_config.export_floor_soc_percent = _new_floor
 
@@ -2095,19 +2109,13 @@ class PlannerPipeline:
         # day's prices. This keeps the load (e.g. the VVB) heating in the *relatively*
         # cheapest hours on any day — it never starves on a uniformly-expensive day — while
         # still refusing that day's most expensive hours. Static-WTP loads are untouched.
-        if (
-            kepler_config.load_priority_enabled
-            and kepler_config.load_priorities
-            and fine_slots
-        ):
+        if kepler_config.load_priority_enabled and kepler_config.load_priorities and fine_slots:
             # FINE list, same reason as the battery-value window above: on the coarsened
             # grid a "24 h window" is a slot COUNT whose hours drift with the tail, so the
             # percentile silently becomes a mixed-resolution one weighted toward the near
             # term. Zero delta while coarse_tail_fine_hours covers the whole window.
             dyn_prices = [s.import_price_sek_kwh for s in fine_slots]
-            slot_min = (
-                fine_slots[0].end_time - fine_slots[0].start_time
-            ).total_seconds() / 60.0
+            slot_min = (fine_slots[0].end_time - fine_slots[0].start_time).total_seconds() / 60.0
             window_24h = min(
                 len(dyn_prices), max(1, round(24 * 60 / slot_min)) if slot_min > 0 else 96
             )
@@ -2272,8 +2280,8 @@ class PlannerPipeline:
         # executor treats a missing key as "no plan for this load, hands off", and
         # an explicit 0.0 as "off on purpose". Both must be expressible.
         if cyclic_plan and "water_heaters" in final_df.columns:
-            final_df["water_heaters"] = merge_cyclic_into_schedule(
-                list(final_df["water_heaters"]), cyclic_plan
+            final_df["water_heaters"] = cast(
+                "Any", merge_cyclic_into_schedule(list(final_df["water_heaters"]), cyclic_plan)
             )
 
         # Spa bathing: per-slot predicted temperature + mode columns, and the
