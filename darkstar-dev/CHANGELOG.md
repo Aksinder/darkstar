@@ -1,3 +1,7 @@
+## dev-20270102.1616 — 2027-01-02 16:16
+
+- Merge pull request #7 from Aksinder/ci/addon-build-concurrency
+
 ## dev-20270102.1503 — 2027-01-02 15:06
 
 - Merge pull request #6 from Aksinder/fix/null-prices-and-config
