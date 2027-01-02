@@ -12,6 +12,13 @@ on:
       - main
   workflow_dispatch:
 
+# One build at a time per branch or tag; a newer push cancels the older build. The last
+# build to finish sets the version the house installs, so merging several PRs in a row
+# could otherwise ship the oldest code under the newest version.
+concurrency:
+  group: build-addon-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
