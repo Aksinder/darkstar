@@ -9,6 +9,10 @@ from .base import DeferrableLoad, LoadType
 
 logger = logging.getLogger("loads")
 
+# Water heater types that are not LoadType values but are valid config: they are
+# read by other modules and behave as plain on/off loads here.
+WATER_HEATER_BINARY_ALIASES = frozenset({"thermal"})
+
 
 class LoadDisaggregator:
     """Service to manage controllable loads and separate them from base load."""
@@ -72,14 +76,19 @@ class LoadDisaggregator:
                 logger.warning(f"No sensor configured for water heater '{load_id}', skipping.")
                 continue
 
-            # Map type string to enum
-            try:
-                l_type = LoadType(l_type_str)
-            except ValueError:
-                logger.warning(
-                    f"Invalid load type '{l_type_str}' for water heater '{load_id}', defaulting to binary"
-                )
+            # Map type string to enum. "thermal" is a valid water heater type (it
+            # selects the tank model elsewhere); for disaggregation the tank is an
+            # on/off load like any other, so it maps to binary without a warning.
+            if l_type_str in WATER_HEATER_BINARY_ALIASES:
                 l_type = LoadType.BINARY
+            else:
+                try:
+                    l_type = LoadType(l_type_str)
+                except ValueError:
+                    logger.warning(
+                        f"Invalid load type '{l_type_str}' for water heater '{load_id}', defaulting to binary"
+                    )
+                    l_type = LoadType.BINARY
 
             load = DeferrableLoad(
                 load_id=load_id,

@@ -213,3 +213,36 @@ class TestBackwardCompatibility:
         disaggregator = LoadDisaggregator(config)
         assert len(disaggregator.list_active_loads()) == 1
         assert disaggregator.get_load_by_id("arc15") is not None
+
+
+def _water_heater_config(type_str: str) -> dict:
+    return {
+        "config_version": 2,
+        "water_heaters": [
+            {
+                "id": "main_tank",
+                "name": "Main tank",
+                "sensor": "sensor.tank_power",
+                "type": type_str,
+                "power_kw": 3.0,
+            }
+        ],
+    }
+
+
+def test_thermal_water_heater_registers_as_binary_without_warning(caplog):
+    """`type: thermal` is valid config (it selects the tank model elsewhere); the
+    disaggregator must treat it as an on/off load and not call it invalid."""
+    with caplog.at_level("WARNING", logger="loads"):
+        tank = LoadDisaggregator(_water_heater_config("thermal")).get_load_by_id("main_tank")
+    assert tank is not None
+    assert tank.type == LoadType.BINARY
+    assert "Invalid load type" not in caplog.text
+
+
+def test_unknown_water_heater_type_still_warns(caplog):
+    with caplog.at_level("WARNING", logger="loads"):
+        tank = LoadDisaggregator(_water_heater_config("bogus")).get_load_by_id("main_tank")
+    assert tank is not None
+    assert tank.type == LoadType.BINARY
+    assert "Invalid load type 'bogus'" in caplog.text
