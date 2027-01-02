@@ -591,6 +591,15 @@ export const parameterSections: SettingsSection[] = [
                 isAdvanced: true,
             },
             {
+                key: 'kepler.ev_start_penalty_sek',
+                label: 'EV Start Penalty (SEK)',
+                helper: 'Cost per EV charging start. Keeps planned charging in longer blocks instead of stopping and starting for small price differences. 0 = off.',
+                path: ['kepler', 'ev_start_penalty_sek'],
+                type: 'number',
+                subsection: 'Advanced Tuning',
+                isAdvanced: true,
+            },
+            {
                 key: 'kepler.ramping_cost_sek_per_kw',
                 label: 'Ramping Cost (SEK/kW)',
                 helper: 'Penalty for rapid battery power changes (higher = smoother power flow, reduces "sawtooth" behavior).',

@@ -63,6 +63,7 @@
   "forecasting.load_safety_margin_percent": "Load forecast scaling (>100 = expect more load)",
   "grid.import_limit_kw": "Soft limit for effekttariff (breached with high penalty)",
   "kepler.ramping_cost_sek_per_kw": "Penalty for power changes between slots (reduces sawtooth)",
+  "kepler.ev_start_penalty_sek": "Cost per EV charging start in SEK (keeps charging in longer blocks; 0 = off)",
   "input_sensors.alarm_state": "Alarm panel for occupancy detection (ML feature)",
   "input_sensors.vacation_mode": "Vacation mode toggle (reduces load forecasts)",
   "input_sensors.battery_soc": "Current battery state of charge (%)",

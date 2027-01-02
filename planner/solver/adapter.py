@@ -375,6 +375,7 @@ def ev_state_for_solver(ha_state: dict[str, Any], charger_id: str, deadline: Any
         "soc_percent": ha_state.get("soc_percent", 0.0),
         "plugged_in": ha_state.get("plugged_in", False),
         "at_home": ha_state.get("at_home", True),
+        "charging_now": bool(ha_state.get("charging_now", False)),
         "deadline": deadline,
     }
 
@@ -505,6 +506,7 @@ def build_ev_charger_inputs(
                 incentive_buckets=buckets,
                 charge_efficiency=float(ev.get("charge_efficiency", 1.0) or 1.0),
                 departure_targets=departure_targets,
+                charging_now=bool(state.get("charging_now", False)),
                 phases=normalize_phase_map(
                     ev.get("phase_map") or (fallback_phase_maps or {}).get(charger_id),
                     charger_id,
@@ -1253,6 +1255,9 @@ def config_to_kepler_config(
         ),
         curtailment_penalty_sek=float(
             planner_config.get("kepler", {}).get("curtailment_penalty_sek", 0.001)
+        ),
+        ev_start_penalty_sek=max(
+            0.0, float(planner_config.get("kepler", {}).get("ev_start_penalty_sek", 0.0) or 0.0)
         ),
         # kepler.solver: runtime knobs. 0/absent = the solver-module defaults
         # (240 s, 1 % gap). highs_options is forwarded verbatim to highspy's
