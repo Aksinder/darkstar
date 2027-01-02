@@ -703,6 +703,25 @@ class KeplerSolver:
                     penalty,
                 )
 
+        # EV start penalty (default off). Without it every slot is priced on its own,
+        # so a session is split over price differences of a few öre — and each start
+        # costs real delivery (wake-up + current ramp) that the plan never sees.
+        # ev_start is continuous: the penalty pushes it down to exactly
+        # max(0, on[t] - on[t-1]), so no extra binaries are needed. A car already
+        # drawing power at planning time continues for free in slot 0.
+        ev_start_vars: list[Any] = []
+        if config.ev_start_penalty_sek > 0:
+            for charger in plugged_chargers:
+                d = charger.id
+                safe_d = d.replace("-", "_").replace(".", "_")
+                ev_start: dict[int, Any] = pulp.LpVariable.dicts(  # type: ignore[reportUnknownMemberType]
+                    f"ev_start_{safe_d}", range(T), lowBound=0.0, upBound=1.0
+                )
+                for t in range(T):
+                    previous_on: Any = ev_charge[d][t - 1] if t > 0 else int(charger.charging_now)
+                    prob += ev_start[t] >= ev_charge[d][t] - previous_on
+                    ev_start_vars.append(ev_start[t])
+
         # Per-device slack variables for daily minimum soft constraints
         water_min_kwh_violation: dict[str, dict[int, Any]] = {}
         # 2026-08-10 absorption-cap overage slack (SOFT cap — see the constraint below
@@ -1431,6 +1450,10 @@ class KeplerSolver:
         # EV departure targets: each grid kWh still missing at departure costs its penalty.
         for short, penalty in ev_departure_shortfall:
             total_cost.append(penalty * short)
+
+        # EV start penalty: a fixed cost per charging start (see ev_start_vars above).
+        for start_var in ev_start_vars:
+            total_cost.append(config.ev_start_penalty_sek * start_var)
 
         # Rev // F51: Removed legacy EV target SoC constraint.
         # Replaced by Incentive Buckets in the objective function.

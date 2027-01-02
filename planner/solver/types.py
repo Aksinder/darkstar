@@ -180,6 +180,9 @@ class EVChargerInput:
     # ev_chargers[].phase_map, else the same-id executor.ev_surplus charger's
     # phase_map). Only read by the fuse-relief rows. EMPTY = unknown => even split.
     phases: list[str] = field(default_factory=lambda: [])
+    # True when the car is drawing power at planning time, so carrying on in the
+    # first slot is not priced as a new charging start (ev_start_penalty_sek).
+    charging_now: bool = False
 
 
 @dataclass
@@ -302,6 +305,7 @@ class KeplerConfig:
     target_soc_kwh: float | None = None  # Minimum SoC at end of horizon
     target_soc_penalty_sek: float = 0.0  # Set by pipeline (Safety Floor penalty)
     curtailment_penalty_sek: float = 0.0  # Penalty for wasting available solar power
+    ev_start_penalty_sek: float = 0.0  # Cost per EV charging start (0 = disabled)
     ramping_cost_sek_per_kw: float = 0.0  # Penalty for power changes
     export_threshold_sek_per_kwh: float = 0.0  # Min spread to export
     grid_import_limit_kw: float | None = None  # Soft constraint

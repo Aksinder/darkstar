@@ -1266,6 +1266,10 @@ kepler:
   # Raising this above |negative price| re-enables the old bug where shallow negative-price export
   # (cheaper than the penalty) was preferred over curtailing.
   curtailment_penalty_sek: 0.001       # SEK/kWh soft cost for clipping otherwise-unusable solar
+  # Cost per EV charging start (SEK). Keeps planned charging in longer blocks instead of
+  # stopping and starting over price differences of a few öre. A car already drawing
+  # power (ev_chargers[].sensor) continues for free. 0 = disabled.
+  ev_start_penalty_sek: 0.0
 
   # Coarse-tail horizon: keep the full look-ahead, drop RESOLUTION beyond this many
   # hours (15-min slots until then, hourly after). 0 = off (uniform 15-min).

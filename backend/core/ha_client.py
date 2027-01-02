@@ -271,6 +271,11 @@ def _state_float(state: dict[str, Any] | None) -> float | None:
         return None
 
 
+# A car counts as "charging now" from this power upward. Well below any charger's
+# minimum (6 A single-phase = 1.4 kW), well above standby/preconditioning noise.
+EV_CHARGING_NOW_MIN_KW = 0.5
+
+
 async def get_ha_sensor_float(entity_id: str) -> float | None:
     """Return numeric state of HA sensor asynchronously."""
     return _state_float(await get_ha_entity_state(entity_id))
@@ -1252,6 +1257,9 @@ async def get_initial_state(
 
     # Build per-device EV state list
     ev_charger_states: list[dict[str, Any]] = []
+    ev_start_penalty_on = (
+        float((config.get("kepler") or {}).get("ev_start_penalty_sek", 0.0) or 0.0) > 0.0
+    )
 
     if has_ev_charger and enabled_ev_chargers:
         # Build batch reads for all enabled chargers
@@ -1290,6 +1298,17 @@ async def get_initial_state(
             if override_entity:
                 key = f"ev_override_{charger_id}"
                 per_device_reads.append((key, lambda e=override_entity: get_ha_entity_state(e)))
+
+            # Is the car drawing power right now? Only read when the start penalty is
+            # on: a replan mid-session must not price "keep charging" as a new start.
+            # The power sensor is used (not a switch) because the servo, not the
+            # planner, owns the charger switch on this kind of setup.
+            power_sensor = ev.get("sensor", "")
+            if ev_start_penalty_on and power_sensor:
+                key = f"ev_power_{charger_id}"
+                per_device_reads.append(
+                    (key, lambda e=power_sensor: get_ha_sensor_kw_normalized(e))
+                )
 
         per_device_results: dict[str, Any] = {}
         if per_device_reads:
@@ -1515,6 +1534,8 @@ async def get_initial_state(
                     "soc_known": soc_known,
                     "plugged_in": plugged_in,
                     "at_home": at_home,
+                    "charging_now": float(per_device_results.get(f"ev_power_{charger_id}") or 0.0)
+                    >= EV_CHARGING_NOW_MIN_KW,
                     "reserve_kwh": ev_reserve,
                     "come_home_zone": come_home_zone,
                 }
